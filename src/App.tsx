@@ -60,6 +60,8 @@ export default function App() {
   const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState<'config' | 'tester'>('config')
+  const [batteryAt, setBatteryAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
 
   // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
   useEffect(() => {
@@ -190,10 +192,39 @@ export default function App() {
   const supported = 'hid' in navigator
 
   const onFusionChange = (snap: FusionSnapshot) => {
-    if (!fusion) return
-    setFusion({ ...fusion, snap })
-    setView(fromFusion(snap, fusion.device.productName, fusion.device.productId, fusion.demo))
+    setFusion((f) => (f ? { ...f, snap } : f))
   }
+
+  // La vue suit toujours l'état lu de la souris.
+  useEffect(() => {
+    if (fusion) setView(fromFusion(fusion.snap, fusion.device.productName, fusion.device.productId, fusion.demo))
+  }, [fusion])
+
+  // Batterie et charge relues toutes les 10 s (onglet visible seulement).
+  const fusionMouse = fusion?.mouse
+  useEffect(() => {
+    if (!fusionMouse) return
+    setBatteryAt(Date.now())
+    let stopped = false
+    const tick = async () => {
+      if (document.hidden) return
+      try {
+        const battery = await fusionMouse.batteryStatus()
+        if (stopped) return
+        setFusion((f) => (f && f.mouse === fusionMouse ? { ...f, snap: { ...f.snap, battery } } : f))
+        setBatteryAt(Date.now())
+      } catch {
+        // souris en veille : on réessaiera au prochain tour
+      }
+    }
+    const poll = setInterval(tick, 10_000)
+    const clock = setInterval(() => setNow(Date.now()), 1_000)
+    return () => {
+      stopped = true
+      clearInterval(poll)
+      clearInterval(clock)
+    }
+  }, [fusionMouse])
 
   const toggleEditing = () => {
     if (!fusion) return
@@ -285,7 +316,8 @@ export default function App() {
                     </div>
                     <p className="muted">
                       {view.battery.voltageMv ? `${(view.battery.voltageMv / 1000).toFixed(2)} V · ` : ''}
-                      {view.battery.charging ? 'en charge' : 'sur batterie'}
+                      {view.battery.charging ? '⚡ en charge' : 'sur batterie'}
+                      {fusion && batteryAt && ` · lu il y a ${Math.max(0, Math.round((now - batteryAt) / 1000))} s`}
                     </p>
                   </>
                 ) : (

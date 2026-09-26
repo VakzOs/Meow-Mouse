@@ -358,3 +358,20 @@ describe('libellés', () => {
     expect(buttonTitle('Clic droit')).toBe('Bouton Clic droit')
   })
 })
+
+describe('rafraîchissement de la batterie', () => {
+  it('lit niveau et charge sans remplir le journal', async () => {
+    const dev = new MockFeinmannDongle()
+    const lines: string[] = []
+    const m = new FeinmannF01(dev, (_d, msg) => lines.push(msg))
+    m.initialDelayMs = 0
+    m.pollIntervalMs = 0
+    expect(await m.batteryStatus()).toEqual({ level: 88, charging: false })
+    dev.state.charging = 1
+    dev.state.battery = 90
+    expect(await m.batteryStatus()).toEqual({ level: 90, charging: true })
+    expect(lines).toEqual([])
+    await m.batteryLevel()
+    expect(lines.length).toBeGreaterThan(0)
+  })
+})

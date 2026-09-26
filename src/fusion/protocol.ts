@@ -23,6 +23,8 @@ export interface FusionQuery {
   payload?: ArrayLike<number>
   /** Valeur attendue en écho à l'octet 7 (boucles sur étages/boutons). */
   expectEcho?: number
+  /** Ne pas écrire l'échange dans le journal (lectures périodiques). */
+  quiet?: boolean
 }
 
 /** Somme des octets 0..61, en uint16 little-endian dans les octets 62..63. */
