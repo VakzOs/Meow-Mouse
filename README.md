@@ -76,6 +76,15 @@ toutes les 6 h, notification si du nouveau est sur `main`) ; « Mettre à
 jour » lance `construire-windows.bat --installer`, qui récupère le code,
 reconstruit, installe sans question et relance l'appli.
 
+**Macros d'autres logiciels** (onglets de la section Scripts) : import des
+macros Razer Synapse (`.xml`), Corsair iCUE (`.cueprofile`), Bloody 7,
+A4Tech X7 (Oscar) et Sharkoon Fireglider (`.amc`), converties en script Lua
+Logitech (bouton déclencheur, lecture une fois / tant qu'appuyé / bascule).
+Razer : vérifié sur des fichiers réels (positions à l'écran converties en
+déplacements). iCUE : touches et attentes vérifiées, mouvements au mieux.
+`.amc` : syntaxe Oscar documentée, à confirmer sur un vrai fichier. Tout ce
+qui n'est pas compris est signalé. Code : `src/importers/`.
+
 **Alertes batterie** (application) : notification Windows quand la batterie
 passe sous 20 %, puis sous 10 % (réarmée par la charge).
 

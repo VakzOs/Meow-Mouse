@@ -54,3 +54,10 @@ L'API des scripts reprend les noms de fonctions documentés par Logitech pour
 LGS / G HUB, pour que les scripts existants fonctionnent tels quels.
 Pulsar-Vak n'est pas affilié à Logitech.
 
+## Formats de macros d'autres logiciels
+
+Pulsar/Vak lit les fichiers de macros exportés par Razer Synapse, Corsair
+iCUE, Bloody / A4Tech (éditeur Oscar) et Sharkoon, pour les convertir. Il
+n'est affilié à aucune de ces marques ; les formats ont été reconstitués à
+partir de fichiers publics.
+
