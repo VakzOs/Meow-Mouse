@@ -554,6 +554,9 @@ export default function App() {
         </div>
       </aside>
 
+      <svg className="bg-slash" viewBox="0 0 240 260" aria-hidden="true">
+        <path d="M168 0h52L72 260H20z" />
+      </svg>
       <main className="main">
         {fusion && snap && (
           <div className="topbar">
