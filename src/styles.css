@@ -372,3 +372,5 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
   width: var(--w); left: calc(3px + var(--i) * (var(--w) + 2px));
 }
 @media (prefers-reduced-motion: reduce) { .seg-thumb.anim { transition: none; } }
+
+.side .version { display: block; text-align: center; font-size: 11px; color: var(--muted); letter-spacing: 0.02em; margin-top: 2px; }
