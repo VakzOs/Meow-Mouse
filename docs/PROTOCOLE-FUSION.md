@@ -53,6 +53,7 @@ Chaque `sendFeatureReport` est suivi de `receiveFeatureReport` :
 | Profil actif | 02/06/01 | cible | profil dans `[6]`, sans données ; attendre ~0,5 s avant de relire (vérifié en réel : profils indépendants) | `[7]` ou `[6]` |
 | Batterie % | 08/01/01 | 0 | — | `[6]` |
 | En charge | 08/03/01 | 0 | — | `[6]` ≠ 0 (vérifié en réel sur le dock, 2026-09-26) |
+| Autres registres batterie | 08/02, 08/04 | 0 | — | constants (0 et 1). Sonde du 2026-09-26 sur les registres 08/80-8F : seuls 81, 82, 83, 84, 85 et 88 répondent, **aucune tension ni capacité** |
 | Polling | 01/09/02 | 0 | `[v]` : 1,2,4,8,0x10,0x20,0x40 = 125…8000 Hz | `[7]` |
 | Debounce | 04/03/03 | 0 | `[ms]` 0..15 | `[7]` |
 | Angle snapping | 07/04/02 | 0 | `[0/1]` | `[7]` |
