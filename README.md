@@ -65,7 +65,7 @@ logiciel à la fois doit lui parler.
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
 | 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros | en cours |
-| 5 | Profils nommés et copie ✅ (à valider en réel) · macros · profils par jeu automatiques | en cours |
+| 5 | Profils nommés et copie ✅ (validés en réel) · macros · profils par jeu automatiques | en cours |
 | 6 | PWA, hébergement | |
 
 ## Structure
