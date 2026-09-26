@@ -24,6 +24,15 @@ export function addReading(points: ChargePoint[], t: number, level: number): Cha
  */
 export function chargeEta(points: ChargePoint[], level: number): number | null {
   if (level >= 100) return 0
+  const fast = fastRate(points)
+  return fast === null ? null : etaFromRate(fast, level)
+}
+
+/**
+ * Vitesse de charge mesurée (ms par %, ramenée à la phase rapide sous 80 %),
+ * ou null tant qu'un pourcentage entier n'a pas été observé.
+ */
+export function fastRate(points: ChargePoint[]): number | null {
   // Le premier point est une lecture en cours de pourcentage : on compte à partir du 2ᵉ.
   const changes = points.slice(1)
   if (changes.length < 2) return null
@@ -31,9 +40,12 @@ export function chargeEta(points: ChargePoint[], level: number): number | null {
   const last = changes[changes.length - 1]
   const msPerPercent = (last.t - first.t) / (last.level - first.level)
   if (!(msPerPercent > 0)) return null
-  // Vitesse mesurée ramenée à la phase rapide si des mesures sont au-delà de 80 %.
   const slowShare = changes.filter((p) => p.level > SLOW_FROM).length / changes.length
-  const fast = msPerPercent / (1 + slowShare * (SLOW_FACTOR - 1))
+  return msPerPercent / (1 + slowShare * (SLOW_FACTOR - 1))
+}
+
+/** Temps restant avant 100 % pour une vitesse donnée (phase lente au-delà de 80 %). */
+export function etaFromRate(fast: number, level: number): number {
   let ms = 0
   for (let l = level; l < 100; l++) ms += l >= SLOW_FROM ? fast * SLOW_FACTOR : fast
   return ms
