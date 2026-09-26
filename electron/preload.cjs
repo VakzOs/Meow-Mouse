@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   onForeground: on('foreground'),
   onTrayProfile: on('tray-profile'),
   onConfig: on('config'),
+  firmware: {
+    info: () => ipcRenderer.invoke('firmware:info'),
+    openFusion2: () => ipcRenderer.invoke('firmware:openFusion2'),
+  },
   onEmergencyReset: on('emergency-reset'),
   window: {
     minimize: () => ipcRenderer.send('win:minimize'),

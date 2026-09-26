@@ -63,7 +63,14 @@ export interface WindowApi {
   onMaximized(cb: (max: boolean) => void): () => void
 }
 
+export interface FirmwareInfo {
+  /** Version du firmware du dongle (descripteur USB), null si introuvable. */
+  dongle: { rev: string; version: string | null } | null
+  fusion2: { name: string; version: string | null; exe: string } | null
+}
+
 export interface DesktopApi {
+  firmware: { info(): Promise<FirmwareInfo>; openFusion2(): Promise<boolean> }
   window: WindowApi
   scripts: ScriptsApi
   getConfig(): Promise<AutoConfig>

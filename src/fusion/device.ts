@@ -480,6 +480,31 @@ export class FeinmannF01 {
   }
 
   /** Lecture légère pour le rafraîchissement périodique (hors journal). */
+  /**
+   * Sonde de la catégorie batterie (0x08) : LECTURES seulement (registre | 0x80),
+   * pour chercher une tension ou une capacité. Registres 0 à 15, plusieurs
+   * longueurs de réponse ; renvoie les octets 6 à 23 de chaque réponse.
+   */
+  async probeBattery(): Promise<{ reg: number; sub: number; bytes: number[] | null }[]> {
+    const out: { reg: number; sub: number; bytes: number[] | null }[] = []
+    for (let reg = 0; reg <= 0x0f; reg++) {
+      // Réponse longue d'abord ; courte seulement si le registre n'a pas répondu.
+      for (const sub of [8, 1]) {
+        try {
+          const r = await this.query({ cat: 0x08, reg, sub, profile: 0, timeoutMs: 300, quiet: true })
+          out.push({ reg, sub, bytes: Array.from(r.subarray(6, 24)) })
+          break
+        } catch {
+          if (sub === 1) out.push({ reg, sub, bytes: null })
+        }
+      }
+    }
+    const answered = out.filter((x) => x.bytes)
+    this.log('info', `Sonde batterie : ${answered.length} réponse(s) sur ${out.length}`)
+    for (const x of answered) this.log('in', `08/${(x.reg | 0x80).toString(16)}/${x.sub.toString(16).padStart(2, '0')} → ${toHex(Uint8Array.from(x.bytes!))}`)
+    return out
+  }
+
   async batteryStatus(): Promise<{ level: number; charging: boolean }> {
     return { level: await this.batteryLevel(true), charging: await this.charging(true) }
   }
