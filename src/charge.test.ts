@@ -23,3 +23,15 @@ describe('estimation de la charge', () => {
     expect(formatEta(5 * 60_000)).toBe('5 min')
   })
 })
+
+describe('vitesse de la dernière charge', () => {
+  it('fastRate + etaFromRate redonnent la même estimation', async () => {
+    const { addReading, chargeEta, etaFromRate, fastRate } = await import('./charge')
+    let p = addReading([], 0, 50)
+    p = addReading(p, 30_000, 51)
+    p = addReading(p, 90_000, 52)
+    const r = fastRate(p)!
+    expect(r).toBe(60_000)
+    expect(etaFromRate(r, 52)).toBe(chargeEta(p, 52))
+  })
+})

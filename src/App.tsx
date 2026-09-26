@@ -10,7 +10,7 @@ import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
 import { voltageGuesses, type ProbeRow } from './batteryProbe'
-import { addReading, chargeEta, formatEta, type ChargePoint } from './charge'
+import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { desktop, profileFor, type AutoConfig, type FirmwareInfo } from './desktop'
 import Games from './ui/Games'
 import Scripts from './ui/Scripts'
@@ -111,6 +111,7 @@ const store = {
 }
 
 const NAMES_KEY = 'pulsar-vak:noms-profils'
+const CHARGE_RATE_KEY = 'pulsar-vak:vitesse-charge'
 const loadNames = (): Record<number, string> => {
   try {
     return JSON.parse(store.get(NAMES_KEY) ?? '{}')
@@ -316,7 +317,13 @@ export default function App() {
         setBatteryAt(Date.now())
         // Une lecture « pas en charge » isolée ne remet pas l'estimation à zéro : il en faut 10 d'affilée.
         offCharge = battery?.charging ? 0 : offCharge + 1
-        setCharge((c) => (battery?.charging && battery.level >= 0 ? addReading(c, Date.now(), battery.level) : offCharge >= 10 && c.length ? [] : c))
+        setCharge((c) => {
+          const next = battery?.charging && battery.level >= 0 ? addReading(c, Date.now(), battery.level) : offCharge >= 10 && c.length ? [] : c
+          // Vitesse mesurée gardée pour estimer dès le branchement la prochaine fois.
+          const rate = next !== c ? fastRate(next) : null
+          if (rate) store.set(CHARGE_RATE_KEY, String(Math.round(rate)))
+          return next
+        })
       } catch {
         // souris en veille : on réessaiera au prochain tour
       } finally {
@@ -811,6 +818,9 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseV
             {bat.charging && bat.level < 100 && (() => {
               const eta = chargeEta(charge, bat.level)
               if (eta !== null) return ` · 100 % dans ~${formatEta(eta)}`
+              // Pas encore de mesure : vitesse de la dernière charge, si on la connaît.
+              const saved = Number(store.get(CHARGE_RATE_KEY))
+              if (saved > 0) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))} (d'après la dernière charge)`
               // Il faut voir passer un pourcentage entier : on dit où on en est.
               const seen = charge.length
               return seen <= 1 ? ' · estimation au prochain %…' : ' · estimation au % suivant…'
