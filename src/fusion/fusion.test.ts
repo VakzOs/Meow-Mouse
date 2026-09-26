@@ -350,3 +350,11 @@ describe('réaffectation des boutons', () => {
     expect(dev.state.buttons[3]).toEqual([1, 3, 0])
   })
 })
+
+describe('libellés', () => {
+  it('pas de « Bouton Bouton DPI »', async () => {
+    const { buttonTitle } = await import('./protocol')
+    expect(buttonTitle('Bouton DPI')).toBe('Bouton DPI')
+    expect(buttonTitle('Clic droit')).toBe('Bouton Clic droit')
+  })
+})

@@ -8,6 +8,7 @@ import {
   LED_EFFECTS,
   LIMITS,
   LOCKED_BUTTON,
+  buttonTitle,
   isValidBinding,
   type Binding,
   POLLING_FROM_BYTE,
@@ -283,7 +284,7 @@ export class FeinmannF01 {
     const previous = await this.button(id, profile)
     try {
       return await this.writeVerified(
-        `Bouton ${known.label}`,
+        buttonTitle(known.label),
         { cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...binding] },
         () => this.button(id, profile),
         [...binding] as Binding,
@@ -405,7 +406,7 @@ export class FeinmannF01 {
     const led = await safe('LED', () => this.ledBlock(p), { effect: '—', effectCode: -1, breatheSpeed: 0 })
     const buttons = []
     for (const b of BUTTONS) {
-      const raw = await safe(`Bouton ${b.label}`, () => this.button(b.id, p), null)
+      const raw = await safe(buttonTitle(b.label), () => this.button(b.id, p), null)
       if (raw) buttons.push({ id: b.id, label: b.label, binding: describeBinding(...raw), raw })
     }
     return {
