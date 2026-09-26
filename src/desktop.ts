@@ -54,7 +54,17 @@ export interface ScriptsApi {
   onDpi(cb: (index: number) => void): () => void
 }
 
+export interface WindowApi {
+  minimize(): void
+  toggleMaximize(): void
+  /** Ferme la fenêtre : l'appli reste dans la zone de notification. */
+  close(): void
+  isMaximized(): Promise<boolean>
+  onMaximized(cb: (max: boolean) => void): () => void
+}
+
 export interface DesktopApi {
+  window: WindowApi
   scripts: ScriptsApi
   getConfig(): Promise<AutoConfig>
   setConfig(c: AutoConfig): Promise<AutoConfig>

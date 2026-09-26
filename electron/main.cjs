@@ -225,6 +225,8 @@ function createWindow(show) {
     icon: iconPath(),
     backgroundColor: '#F4F4F1',
     autoHideMenuBar: true,
+    // Pas de barre de titre Windows : boutons dessinés par l'interface.
+    frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -253,6 +255,8 @@ function createWindow(show) {
     }
   })
   win.on('closed', () => (win = null))
+  win.on('maximize', () => win?.webContents.send('win-maximized', true))
+  win.on('unmaximize', () => win?.webContents.send('win-maximized', false))
 }
 
 const profileName = (p) => status.names?.[p] || `Profil ${p}`
@@ -346,6 +350,10 @@ app.whenReady().then(() => {
   ipcMain.handle('foreground:get', () => foreground)
   ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
+  ipcMain.on('win:minimize', () => win?.minimize())
+  ipcMain.on('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
+  ipcMain.on('win:close', () => win?.close()) // cache dans la zone de notification
+  ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
   scripts = new ScriptHost({
     dir: path.join(app.getPath('userData'), 'scripts'),
     send: (channel, payload) => win?.webContents.send(channel, payload),

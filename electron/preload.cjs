@@ -18,6 +18,13 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   onForeground: on('foreground'),
   onTrayProfile: on('tray-profile'),
   onConfig: on('config'),
+  window: {
+    minimize: () => ipcRenderer.send('win:minimize'),
+    toggleMaximize: () => ipcRenderer.send('win:maximize'),
+    close: () => ipcRenderer.send('win:close'),
+    isMaximized: () => ipcRenderer.invoke('win:isMaximized'),
+    onMaximized: on('win-maximized'),
+  },
   scripts: {
     get: () => ipcRenderer.invoke('scripts:get'),
     save: (profile, cfg) => ipcRenderer.invoke('scripts:save', profile, cfg),

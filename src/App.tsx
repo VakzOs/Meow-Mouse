@@ -12,6 +12,7 @@ import { toHex } from './protocol/frame'
 import { desktop, profileFor, type AutoConfig } from './desktop'
 import Games from './ui/Games'
 import Scripts from './ui/Scripts'
+import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
 import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
@@ -461,7 +462,8 @@ export default function App() {
   const bibimbapOnly = view?.protocol === 'bibimbap'
 
   return (
-    <div className={`theme shell ${dark ? 'dark' : ''} ${sans ? 'sans' : ''}`}>
+    <div className={`theme shell ${dark ? 'dark' : ''} ${sans ? 'sans' : ''} ${desktop ? 'framed' : ''}`}>
+      <WindowBar />
       <aside className="side">
         <span className="logo brand">
           PULSAR<span>/</span>VAK
