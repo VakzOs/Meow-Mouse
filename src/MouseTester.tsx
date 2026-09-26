@@ -13,10 +13,10 @@ const BUTTONS = [
 
 /**
  * Un appui qui suit le relâchement précédent de moins que ce délai est suspect.
- * Un rebond de contacteur se produit en quelques ms ; un double-clic humain
- * laisse au moins ~40 ms entre relâchement et appui. 20 ms sépare les deux.
+ * Un rebond de contacteur se produit en quelques ms. Un double-clic humain très
+ * rapide (deux doigts) peut descendre sous 20 ms : 10 ms sépare les deux.
  */
-export const DEFAULT_CHATTER_MS = 20
+export const DEFAULT_CHATTER_MS = 10
 
 export interface ButtonStats {
   down: boolean
@@ -205,13 +205,13 @@ export default function MouseTester() {
           Double-clic parasite si l'écart relâchement → appui est inférieur à{' '}
           <input
             type="number"
-            min={5}
+            min={2}
             max={100}
             value={chatterMs}
-            onChange={(e) => setChatterMs(Math.max(5, Math.min(100, e.target.valueAsNumber || DEFAULT_CHATTER_MS)))}
+            onChange={(e) => setChatterMs(Math.max(2, Math.min(100, e.target.valueAsNumber || DEFAULT_CHATTER_MS)))}
           />{' '}
-          ms. Un rebond de contacteur dure quelques ms ; un double-clic volontaire, même rapide, laisse
-          au moins ~40 ms. « Écart min » montre ton plus rapide.
+          ms. Un rebond de contacteur dure quelques ms ; un double-clic volontaire, même à deux doigts,
+          reste en général au-dessus de 10 ms. « Écart min » montre ton plus rapide.
         </label>
         <button className="secondary" onClick={reset}>
           Remettre à zéro
