@@ -160,18 +160,18 @@ async function runUpdateCheck(manual) {
   }
   updateTray()
   if (update.error) {
-    if (manual) dialog.showMessageBox({ type: 'warning', title: 'Pulsar/Vak', message: 'Mise à jour', detail: update.error })
+    if (manual) dialog.showMessageBox({ type: 'warning', title: 'PULSAR/VAK', message: 'Mise à jour', detail: update.error })
     return
   }
   if (!update.available) {
-    if (manual) dialog.showMessageBox({ type: 'info', title: 'Pulsar/Vak', message: `Pulsar/Vak est à jour (${app.getVersion()}).` })
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'PULSAR/VAK', message: `PULSAR/VAK est à jour (${app.getVersion()}).` })
     return
   }
   if (manual) return askUpdate()
   if (updateNotified === update.remote || !Notification.isSupported()) return
   updateNotified = update.remote
   const n = new Notification({
-    title: 'Mise à jour de Pulsar/Vak disponible',
+    title: 'Mise à jour de PULSAR/VAK disponible',
     body: `Version ${update.version ?? '?'} (${update.behind} changement${update.behind > 1 ? 's' : ''}). Clique pour installer.`,
     icon: iconPath(),
   })
@@ -183,12 +183,12 @@ async function askUpdate() {
   if (!update?.available) return
   const r = await dialog.showMessageBox({
     type: 'question',
-    title: 'Pulsar/Vak',
+    title: 'PULSAR/VAK',
     message: `Mettre à jour vers la version ${update.version ?? '?'} ?`,
     detail:
       `${update.behind} changement${update.behind > 1 ? 's' : ''} depuis ta version (${app.getVersion()}).\n\n` +
       "Une console va récupérer le code, reconstruire l'appli (quelques minutes), puis la réinstaller et la relancer. " +
-      "Pulsar/Vak se fermera juste avant l'installation.",
+      "PULSAR/VAK se fermera juste avant l'installation.",
     buttons: ['Mettre à jour', 'Plus tard'],
     defaultId: 0,
     cancelId: 1,
@@ -197,7 +197,7 @@ async function askUpdate() {
   try {
     startUpdate(buildInfo, process.execPath)
   } catch (e) {
-    dialog.showMessageBox({ type: 'error', title: 'Pulsar/Vak', message: 'Mise à jour impossible', detail: e.message })
+    dialog.showMessageBox({ type: 'error', title: 'PULSAR/VAK', message: 'Mise à jour impossible', detail: e.message })
   }
 }
 
@@ -221,10 +221,12 @@ function createWindow(show) {
     minWidth: 980,
     minHeight: 640,
     show,
-    title: 'Pulsar/Vak',
+    title: 'PULSAR/VAK',
     icon: iconPath(),
     backgroundColor: '#F4F4F1',
     autoHideMenuBar: true,
+    // Pas de barre de titre Windows : boutons dessinés par l'interface.
+    frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -253,6 +255,8 @@ function createWindow(show) {
     }
   })
   win.on('closed', () => (win = null))
+  win.on('maximize', () => win?.webContents.send('win-maximized', true))
+  win.on('unmaximize', () => win?.webContents.send('win-maximized', false))
 }
 
 const profileName = (p) => status.names?.[p] || `Profil ${p}`
@@ -261,10 +265,10 @@ function updateTray() {
   if (!tray) return
   const cfg = readConfig()
   const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' ⚡' : ''}`
-  tray.setToolTip(`Pulsar/Vak${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
+  tray.setToolTip(`PULSAR/VAK${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Ouvrir Pulsar/Vak', click: showWindow },
+      { label: 'Ouvrir PULSAR/VAK', click: showWindow },
       { type: 'separator' },
       ...[1, 2, 3, 4, 5, 6].map((p) => ({
         label: profileName(p),
@@ -346,6 +350,10 @@ app.whenReady().then(() => {
   ipcMain.handle('foreground:get', () => foreground)
   ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
+  ipcMain.on('win:minimize', () => win?.minimize())
+  ipcMain.on('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
+  ipcMain.on('win:close', () => win?.close()) // cache dans la zone de notification
+  ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
   scripts = new ScriptHost({
     dir: path.join(app.getPath('userData'), 'scripts'),
     send: (channel, payload) => win?.webContents.send(channel, payload),

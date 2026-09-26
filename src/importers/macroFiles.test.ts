@@ -151,6 +151,26 @@ describe('import Bloody / A4Tech X7 / Sharkoon (.amc)', () => {
   })
 })
 
+describe('vrai fichier .amc (Bloody)', () => {
+  it('M1916 Marksman : tir auto, mode repris de RepeatType', () => {
+    const { readFileSync } = require('node:fs')
+    const path = require('node:path')
+    const src = readFileSync(path.join(__dirname, 'M1916_AUTO_Marksman_4x.amc'), 'utf8')
+    const r = importMacroFile('M1916_AUTO_Marksman_4x.amc', src)
+    expect(r.warnings).toEqual([])
+    expect(r.macros[0]).toMatchObject({ name: 'Celi-Rigotti (FR) 1.25x', mode: 'hold' })
+    expect(r.macros[0].steps).toEqual([
+      { t: 'btn', down: true, button: 'L' },
+      { t: 'wait', ms: 28 },
+      { t: 'btn', down: false, button: 'L' },
+      { t: 'move', dx: 0, dy: 10 },
+      { t: 'move', dx: -1, dy: 0 },
+      { t: 'move', dx: 1, dy: 0 },
+      { t: 'wait', ms: 64 },
+    ])
+  })
+})
+
 describe('script Lua généré', () => {
   function run(code: string, pressFor: number) {
     let slept = 0
@@ -184,6 +204,16 @@ describe('script Lua généré', () => {
     const { inputs, errors } = run(toLua(m, 1, 'once', 'r.xml'), 1000)
     expect(errors).toEqual([])
     expect(inputs).toEqual(['k d 30 0', 'k u 30 0', 'mm -3 3', 'mm 3 -3'])
+  })
+
+  it('tir auto (.amc) : les clics gauches de la macro sont gardés', () => {
+    const { readFileSync } = require('node:fs')
+    const path = require('node:path')
+    const m = importMacroFile('m.amc', readFileSync(path.join(__dirname, 'M1916_AUTO_Marksman_4x.amc'), 'utf8')).macros[0]
+    const { inputs, errors } = run(toLua(m, 1, 'hold', 'm.amc'), 150)
+    expect(errors).toEqual([])
+    expect(inputs.slice(0, 5)).toEqual(['m d L', 'm u L', 'mm 0 10', 'mm -1 0', 'mm 1 0'])
+    expect(inputs.filter((i) => i === 'm d L').length).toBe(2) // 2 tirs en 150 ms (92 ms par tir)
   })
 
   it('les macros .amc et iCUE donnent un script valide', () => {

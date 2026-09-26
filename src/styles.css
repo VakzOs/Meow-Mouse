@@ -3,18 +3,18 @@
 
 @font-face {
   font-family: 'Archivo';
-  font-weight: 800;
-  font-stretch: 125%;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
-  src: url('./fonts/archivo-800-wdth125-latin.woff2') format('woff2');
+  src: url('./fonts/archivo-var-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Archivo';
-  font-weight: 800;
-  font-stretch: 125%;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
-  src: url('./fonts/archivo-800-wdth125-latin-ext.woff2') format('woff2');
+  src: url('./fonts/archivo-var-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -295,3 +295,25 @@ a:hover { text-decoration: none; }
 html.dark::-webkit-scrollbar-thumb, html.dark ::-webkit-scrollbar-thumb { background-color: #3d3d39; }
 html.dark::-webkit-scrollbar-thumb:hover, html.dark ::-webkit-scrollbar-thumb:hover { background-color: #5a5a55; }
 html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:active { background-color: #8fa9ff; }
+
+/* Police « Archivo » (celle du logo) : texte en Archivo, titres élargis comme
+   le logo ; code, journaux et valeurs techniques restent en JetBrains Mono. */
+.theme.sans { font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif; }
+.theme.sans h1, .theme.sans h2 { font-family: 'Archivo', ui-sans-serif, sans-serif; font-stretch: 125%; font-weight: 700; letter-spacing: -0.01em; }
+.theme.sans h1 { font-weight: 800; }
+.theme.sans .log, .theme.sans code, .theme.sans .code-editor, .theme.sans .btn-row .code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* Fenêtre sans cadre (application) : bande de déplacement + boutons. */
+.winbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 50; -webkit-app-region: drag; display: flex; justify-content: flex-end;
+  background: linear-gradient(to right, transparent 256px, var(--bg) 256px);
+}
+.winbar-buttons { display: flex; -webkit-app-region: no-drag; }
+.winbar-buttons button {
+  width: 46px; height: 32px; display: grid; place-items: center; border: none; background: transparent;
+  color: var(--text2); cursor: default;
+}
+.winbar-buttons button:hover { background: var(--soft); color: var(--text); }
+.winbar-buttons button.close:hover { background: #c42b1c; color: #fff; }
+.shell.framed .main { padding-top: 40px; }
+.shell.framed .side { padding-top: 40px; }

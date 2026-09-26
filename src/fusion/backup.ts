@@ -87,7 +87,7 @@ export function parseBackup(text: string): Backup {
     throw new BackupError("Ce fichier n'est pas du JSON valide")
   }
   if (!isObj(data) || data.format !== BACKUP_FORMAT)
-    throw new BackupError("Ce fichier n'est pas une sauvegarde Pulsar/Vak (champ « format » absent ou différent)")
+    throw new BackupError("Ce fichier n'est pas une sauvegarde PULSAR/VAK (champ « format » absent ou différent)")
   if (data.version !== BACKUP_VERSION) throw new BackupError(`Version de sauvegarde non gérée : ${JSON.stringify(data.version)}`)
   const s = data.settings
   if (!isObj(s)) throw new BackupError('Section « settings » absente')

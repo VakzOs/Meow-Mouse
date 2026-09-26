@@ -82,7 +82,7 @@ A4Tech X7 (Oscar) et Sharkoon Fireglider (`.amc`), converties en script Lua
 Logitech (bouton déclencheur, lecture une fois / tant qu'appuyé / bascule).
 Razer : vérifié sur des fichiers réels (positions à l'écran converties en
 déplacements). iCUE : touches et attentes vérifiées, mouvements au mieux.
-`.amc` : syntaxe Oscar documentée, à confirmer sur un vrai fichier. Tout ce
+`.amc` : vérifié sur un vrai fichier (tir automatique, `RepeatType`). Tout ce
 qui n'est pas compris est signalé. Code : `src/importers/`.
 
 **Alertes batterie** (application) : notification Windows quand la batterie

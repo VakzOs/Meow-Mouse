@@ -12,6 +12,7 @@ import { toHex } from './protocol/frame'
 import { desktop, profileFor, type AutoConfig } from './desktop'
 import Games from './ui/Games'
 import Scripts from './ui/Scripts'
+import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
 import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
@@ -31,7 +32,7 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
-  { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: 'Scripts compatibles Logitech (G HUB / LGS), un par profil.' },
+  { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
@@ -137,6 +138,7 @@ export default function App() {
   const [editing, setEditing] = useState(false)
   const [section, setSection] = useState<Section>('perf')
   const [dark, setDark] = useState(() => (store.get('pulsar-vak:theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')) === 'sombre')
+  const [sans, setSans] = useState(() => (store.get('pulsar-vak:police') ?? 'archivo') === 'archivo')
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
@@ -147,11 +149,12 @@ export default function App() {
   const [foreground, setForeground] = useState('')
 
   useEffect(() => {
+    store.set('pulsar-vak:police', sans ? 'archivo' : 'mono')
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
     document.body.style.background = dark ? '#121211' : '#F4F4F1'
     // Barres de défilement de la page (hors de .theme) : suivent le thème.
     document.documentElement.classList.toggle('dark', dark)
-  }, [dark])
+  }, [dark, sans])
 
   // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
   useEffect(() => {
@@ -459,7 +462,8 @@ export default function App() {
   const bibimbapOnly = view?.protocol === 'bibimbap'
 
   return (
-    <div className={`theme shell ${dark ? 'dark' : ''}`}>
+    <div className={`theme shell ${dark ? 'dark' : ''} ${sans ? 'sans' : ''} ${desktop ? 'framed' : ''}`}>
+      <WindowBar />
       <aside className="side">
         <span className="logo brand">
           PULSAR<span>/</span>VAK
@@ -487,16 +491,20 @@ export default function App() {
               Sombre
             </button>
           </div>
+          <div role="group" aria-label="Police" className="seg" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 6 }}>
+            <button aria-pressed={sans} onClick={() => setSans(true)} style={{ fontFamily: 'Archivo, sans-serif' }}>
+              Archivo
+            </button>
+            <button aria-pressed={!sans} onClick={() => setSans(false)} style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+              Mono
+            </button>
+          </div>
           <button className="btn tall" disabled={busy} onClick={() => readFusion(MockFeinmannDongle.demo(), true)}>
             Mode démo
           </button>
           <button className="btn tall inv" disabled={!supported || busy} onClick={connect}>
             {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
           </button>
-          <p className="legal">
-            Projet personnel, non affilié à Pulsar Gaming Gears. Protocole Fusion repris de{' '}
-            <a href="https://github.com/packerlschupfer/pulsar-mouse-linux">pulsar-mouse-linux</a> (MIT).
-          </p>
         </div>
       </aside>
 
@@ -533,11 +541,12 @@ export default function App() {
         <div className="page-head">
           <div>
             <h1>{current.label}</h1>
-            <p>
-              {fusion && ro && NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section)
+            {(() => {
+              const text = fusion && ro && NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section)
                 ? 'Lecture seule : rien ne sera écrit sur la souris. Active « Modifier » pour changer les réglages.'
-                : current.subtitle + (NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section) ? ' Chaque modification est relue sur la souris.' : '')}
-            </p>
+                : current.subtitle + (NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section) ? ' Chaque modification est relue sur la souris.' : '')
+              return text ? <p>{text}</p> : null
+            })()}
           </div>
           {fusion?.demo && <span className="notice">Mode démo : données simulées, aucune souris n'est lue.</span>}
         </div>
