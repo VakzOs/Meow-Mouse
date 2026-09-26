@@ -11,6 +11,7 @@ import {
   LOCKED_BUTTON,
   MOD_BITS,
   POLLING_TO_BYTE,
+  buttonTitle,
   describeBinding,
   type Binding,
 } from './fusion/protocol'
@@ -322,7 +323,7 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
                 disabled={busy}
                 onApply={(binding) => {
                   const text = describeBinding(...binding)
-                  return apply(`Bouton ${b.label}`, () => mouse.setButton(b.id, binding, profile), (s, v) => ({
+                  return apply(buttonTitle(b.label), () => mouse.setButton(b.id, binding, profile), (s, v) => ({
                     ...s,
                     buttons: s.buttons.map((x) => (x.id === b.id ? { ...x, raw: v, binding: text } : x)),
                   }))
@@ -339,7 +340,7 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
                 for (const x of snap.buttons) {
                   const def = DEFAULT_BINDINGS[x.id]
                   if (!def || def.join(':') === x.raw.join(':')) continue
-                  setStatus({ kind: 'busy', label: `Bouton ${x.label} d'usine` })
+                  setStatus({ kind: 'busy', label: `${buttonTitle(x.label)} d'usine` })
                   try {
                     const v = await mouse.setButton(x.id, def, profile)
                     cur = { ...cur, buttons: cur.buttons.map((y) => (y.id === x.id ? { ...y, raw: v, binding: describeBinding(...v) } : y)) }

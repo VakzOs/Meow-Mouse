@@ -147,6 +147,11 @@ export const DEFAULT_BINDINGS: Record<number, Binding> = {
   0x01: [1, 1, 0], 0x02: [1, 2, 0], 0x03: [1, 3, 0], 0x04: [1, 4, 0], 0x05: [1, 5, 0], 0x0b: [9, 3, 0],
 }
 
+/** « Bouton Clic droit », mais « Bouton DPI » (pas « Bouton Bouton DPI »). */
+export function buttonTitle(label: string): string {
+  return label.startsWith('Bouton') ? label : `Bouton ${label}`
+}
+
 /** Le clic gauche ne peut pas être réaffecté (garde-fou). */
 export const LOCKED_BUTTON = 0x01
 
