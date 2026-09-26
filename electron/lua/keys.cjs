@@ -79,6 +79,30 @@ add('appkey application', 0x5d, true)
 const LOCK_VK = { capslock: 0x14, numlock: 0x90, scrolllock: 0x91 }
 const MODIFIER_VK = { lshift: 0xa0, rshift: 0xa1, lctrl: 0xa2, rctrl: 0xa3, lalt: 0xa4, ralt: 0xa5, shift: 0x10, ctrl: 0x11, alt: 0x12 }
 
+/** Codes HID (usage clavier) des macros de la souris → noms ci-dessus. */
+const HID_NAMES = {}
+'abcdefghijklmnopqrstuvwxyz'.split('').forEach((c, i) => (HID_NAMES[0x04 + i] = c))
+'1234567890'.split('').forEach((c, i) => (HID_NAMES[0x1e + i] = c))
+for (let i = 1; i <= 12; i++) HID_NAMES[0x39 + i] = `f${i}`
+for (let i = 13; i <= 24; i++) HID_NAMES[0x68 + i - 13] = `f${i}`
+for (let i = 1; i <= 9; i++) HID_NAMES[0x58 + i] = `num${i}`
+Object.assign(HID_NAMES, {
+  0x28: 'enter', 0x29: 'escape', 0x2a: 'backspace', 0x2b: 'tab', 0x2c: 'spacebar', 0x2d: 'minus', 0x2e: 'equal',
+  0x2f: 'lbracket', 0x30: 'rbracket', 0x31: 'backslash', 0x32: 'backslash', 0x33: 'semicolon', 0x34: 'quote',
+  0x35: 'tilde', 0x36: 'comma', 0x37: 'period', 0x38: 'slash', 0x39: 'capslock', 0x46: 'printscreen',
+  0x47: 'scrolllock', 0x48: 'pause', 0x49: 'insert', 0x4a: 'home', 0x4b: 'pageup', 0x4c: 'delete', 0x4d: 'end',
+  0x4e: 'pagedown', 0x4f: 'right', 0x50: 'left', 0x51: 'down', 0x52: 'up', 0x53: 'numlock', 0x54: 'numslash',
+  0x55: 'numstar', 0x56: 'numminus', 0x57: 'numplus', 0x58: 'numenter', 0x62: 'num0', 0x63: 'numperiod',
+  0x64: 'non_us_slash', 0x65: 'appkey', 0xe0: 'lctrl', 0xe1: 'lshift', 0xe2: 'lalt', 0xe3: 'lgui',
+  0xe4: 'rctrl', 0xe5: 'rshift', 0xe6: 'ralt', 0xe7: 'rgui',
+})
+
+/** Scancode d'un code HID de macro ; null si inconnu. */
+function hidToKey(hid) {
+  const name = HID_NAMES[hid]
+  return name ? K[name] : null
+}
+
 /** Résout un nom Logitech ou un scancode ; null si inconnu. */
 function resolveKey(k) {
   if (typeof k === 'number' && Number.isInteger(k) && k > 0 && k < 0x200) {
@@ -89,4 +113,4 @@ function resolveKey(k) {
   return K[k.toLowerCase()] ?? null
 }
 
-module.exports = { KEYS: K, LOCK_VK, MODIFIER_VK, resolveKey }
+module.exports = { KEYS: K, LOCK_VK, MODIFIER_VK, resolveKey, hidToKey }

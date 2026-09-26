@@ -26,6 +26,8 @@ function fakeHost(pressed: string[] = []) {
     setPrimary: (on: boolean) => (h.primary = on),
     dpi: (i: number) => h.dpiCalls.push(i),
     warn: (t: string) => h.warns.push(t),
+    macros: [] as string[],
+    macro: (a: string, n: string) => h.macros.push(`${a}:${n}`),
   }
   return h
 }
@@ -86,10 +88,21 @@ describe('scripts Lua compatibles Logitech', () => {
   it('compatibilité Lua 5.1, fonctions non gérées et DPI', () => {
     const h = fakeHost()
     const e = createEngine(h)
-    expect(e.load(`local a, b = unpack({1, 2}) SetMouseDPITableIndex(a + b) PlayMacro("x") PlayMacro("y") OutputLogMessage("%d", table.getn({1,2,3}))`)).toEqual({ ok: true })
+    expect(e.load(`local a, b = unpack({1, 2}) SetMouseDPITableIndex(a + b) OutputLogMessage("%d", table.getn({1,2,3}))`)).toEqual({ ok: true })
     expect(h.dpiCalls).toEqual([3])
     expect(h.logs).toEqual(['3'])
-    expect(h.warns).toHaveLength(1)
+  })
+
+  it('macros par nom et vitesse du pointeur', () => {
+    const h = fakeHost()
+    h.query = (what: string) => (what === 'speed' ? [12] : [0])
+    const e = createEngine(h)
+    expect(e.load(`PlayMacro("TEST") PressMacro("Tir") ReleaseMacro("Tir") AbortMacro()
+      SetMouseSpeed(25) IncrementMouseSpeed(2) DecrementMouseSpeed()
+      OutputLogMessage("%d", GetMouseSpeed())`)).toEqual({ ok: true })
+    expect(h.macros).toEqual(['play:TEST', 'press:Tir', 'release:Tir', 'abort:'])
+    expect(h.inputs).toEqual(['sp 20', 'sp 14', 'sp 11'])
+    expect(h.logs).toEqual(['12'])
   })
 
   it('erreurs lisibles, sans planter le moteur', () => {
@@ -163,7 +176,7 @@ describe('gestion des scripts : robustesse', () => {
     expect(workers).toBe(1)
     expect(host.profile).toBe(2)
     await host.dispose()
-    expect(sent.slice(-3)).toEqual(['k u 42 0', 'm u L', 'b -'])
+    expect(sent.slice(-4)).toEqual(['k u 42 0', 'm u L', 'b -', 'sr'])
   })
 })
 
@@ -193,5 +206,43 @@ describe('mise à jour depuis le dépôt', () => {
     expect(await checkUpdate({ repo, commit: built })).toMatchObject({ available: true, behind: 2, version: '0.12.0' })
     expect((await checkUpdate(null)).error).toContain('construire-windows.bat')
     expect((await checkUpdate({ repo: path.join(tmp, 'absent'), commit: built })).error).toContain('introuvable')
+  })
+})
+
+describe('macros de la souris jouées par un script', () => {
+  it('PlayMacro par nom, PressMacro en boucle jusqu’à ReleaseMacro, arrêt propre', async () => {
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { ScriptHost } = require('../electron/lua/scripts.cjs')
+    const host = new ScriptHost({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'pv-lua-')), send: () => {}, onDpi: () => {} })
+    const sent: string[] = []
+    const warns: string[] = []
+    host.helperSend = (l: string) => sent.push(l)
+    host.log = (kind: string, text: string) => kind === 'warn' && warns.push(text)
+    // a (0x04) avec 5 ms d'appui ; Maj gauche (0xE1) + flèche haut (0x52)
+    host.setMacros([
+      { name: 'TEST', events: [{ kind: 'down', key: 0x04 }, { kind: 'delay', ms: 5 }, { kind: 'up', key: 0x04 }] },
+      { name: 'Tir', events: [{ kind: 'down', key: 0xe1 }, { kind: 'down', key: 0x52 }, { kind: 'delay', ms: 20 }, { kind: 'up', key: 0x52 }, { kind: 'up', key: 0xe1 }] },
+    ])
+    host.onMacro('play', 'test')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(sent).toEqual(['k d 30 0', 'k u 30 0'])
+    sent.length = 0
+    host.onMacro('press', 'Tir')
+    await new Promise((r) => setTimeout(r, 50))
+    host.onMacro('release', 'Tir')
+    await new Promise((r) => setTimeout(r, 60))
+    expect(sent.length).toBeGreaterThanOrEqual(8) // au moins 2 tours
+    expect(sent.slice(0, 4)).toEqual(['k d 42 0', 'k d 72 1', 'k u 72 1', 'k u 42 0'])
+    expect(host.playing.size).toBe(0)
+    sent.length = 0
+    host.onMacro('press', 'Tir')
+    await new Promise((r) => setTimeout(r, 5))
+    host.onMacro('abort', '')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(sent).toEqual(['k d 42 0', 'k d 72 1', 'k u 42 0', 'k u 72 1']) // tout est relâché
+    host.onMacro('play', 'inconnue')
+    expect(warns[0]).toContain('« TEST »')
   })
 })

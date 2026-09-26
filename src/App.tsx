@@ -369,6 +369,24 @@ export default function App() {
     [addLog],
   )
 
+  // Scripts Lua : macros de la souris lues en arrière-plan à la connexion (PlayMacro).
+  useEffect(() => {
+    if (!desktop || !fusionMouse || fusion?.demo) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const items = []
+        for (const id of await fusionMouse.listMacros()) items.push(await fusionMouse.readMacro(id))
+        if (!cancelled) desktop.scripts.setMacros(items.map((m) => ({ name: m.name, events: m.events })))
+      } catch (e) {
+        addLog('info', `Macros non lues pour les scripts : ${e instanceof Error ? e.message : String(e)}`)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [fusionMouse])
+
   const switchRef = useRef<(p: number) => Promise<void>>(async () => {})
   useEffect(() => desktop?.onTrayProfile((p) => switchRef.current(p)), [])
 

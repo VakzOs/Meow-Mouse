@@ -35,6 +35,7 @@ const host = {
   sleep: (ms) => Atomics.wait(sleeper, 0, 0, ms),
   setPrimary: (on) => post({ type: 'primary', on }),
   dpi: (index) => post({ type: 'dpi', index }),
+  macro: (action, name) => post({ type: 'macro', action, name }),
 }
 
 const engine = createEngine(host)

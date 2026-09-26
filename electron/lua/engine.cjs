@@ -4,7 +4,8 @@
 // Le moteur ne touche pas au système : tout passe par `host`, fourni par
 // l'appelant (le worker en vrai, un faux hôte dans les tests) :
 //   log(text), clearLog(), input(cmd), query(what, arg) → [a, b],
-//   buttonDown(phys) → bool, sleep(ms), setPrimary(on), dpi(index), warn(text)
+//   buttonDown(phys) → bool, sleep(ms), setPrimary(on), dpi(index), warn(text),
+//   macro(action, name)   action = play | press | release | abort
 //
 // Commandes `input` (transmises à l'assistant Windows) :
 //   k d|u <scancode> <ext>   touche appuyée / relâchée
@@ -12,6 +13,7 @@
 //   mm <dx> <dy>             déplacement relatif
 //   ma <x> <y> <virtuel>     déplacement absolu (0..65535)
 //   mw <crans>               molette
+//   sp <1..20>               vitesse du pointeur Windows (rétablie à l'arrêt)
 
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require('fengari')
 const { resolveKey, LOCK_VK, MODIFIER_VK } = require('./keys.cjs')
@@ -60,15 +62,16 @@ function GetDate(fmt, t) return os.date(fmt, t) end
 
 function SetMouseDPITableIndex(i) __dpi(i) end
 function SetMouseDPITable() __unsupported("SetMouseDPITable") end
-function SetMouseSpeed() __unsupported("SetMouseSpeed") end
-function GetMouseSpeed() return 10 end
-function IncrementMouseSpeed() __unsupported("IncrementMouseSpeed") end
-function DecrementMouseSpeed() __unsupported("DecrementMouseSpeed") end
+function SetMouseSpeed(s) __speedset(s) end
+function GetMouseSpeed() return __speedget() end
+function IncrementMouseSpeed(n) SetMouseSpeed(GetMouseSpeed() + (n or 1)) end
+function DecrementMouseSpeed(n) SetMouseSpeed(GetMouseSpeed() - (n or 1)) end
 
-function PlayMacro() __unsupported("PlayMacro") end
-function PressMacro() __unsupported("PressMacro") end
-function ReleaseMacro() __unsupported("ReleaseMacro") end
-function AbortMacro() end
+-- Macros : celles enregistrées dans la souris, appelées par leur nom.
+function PlayMacro(name) __macro("play", name) end
+function PressMacro(name) __macro("press", name) end
+function ReleaseMacro(name) __macro("release", name) end
+function AbortMacro() __macro("abort", "") end
 
 function GetMKeyState() return 1 end
 function SetMKeyState() end
@@ -165,6 +168,19 @@ function createEngine(host) {
   })
   def('__dpi', (L) => {
     host.dpi(Math.round(num(1, 'SetMouseDPITableIndex')))
+    return 0
+  })
+  def('__speedset', (L) => {
+    host.input(`sp ${Math.max(1, Math.min(20, Math.round(num(1, 'SetMouseSpeed'))))}`)
+    return 0
+  })
+  def('__speedget', (L) => {
+    const v = host.query('speed', 0)[0]
+    lua.lua_pushinteger(L, v >= 1 && v <= 20 ? v : 10)
+    return 1
+  })
+  def('__macro', (L) => {
+    host.macro(lua.lua_tojsstring(L, 1), lua.lua_isstring(L, 2) ? lua.lua_tojsstring(L, 2) : '')
     return 0
   })
   def('__unsupported', (L) => {
