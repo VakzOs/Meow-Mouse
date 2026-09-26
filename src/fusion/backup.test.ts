@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BackupError, diffBackup, parseBackup, toBackup } from './backup'
+import { BackupError, copyProfile, diffBackup, parseBackup, toBackup } from './backup'
 import { FeinmannF01 } from './device'
 import { MockFeinmannDongle } from './mock'
 
@@ -157,5 +157,48 @@ describe('restauration des boutons', () => {
   it('refuse une affectation inconnue dans le fichier', () => {
     const b = { ...toBackupFixture(), extra: { colors: [], buttons: [{ id: 2, label: 'x', raw: [7, 7, 7] }] } }
     expect(() => parseBackup(JSON.stringify(b))).toThrow('Affectation non reconnue')
+  })
+})
+
+describe('profils', () => {
+  it('change de profil sans mode Modifier, trame 02/06/01 avec le profil en octet 6', async () => {
+    const dev = new MockFeinmannDongle()
+    const m = new FeinmannF01(dev)
+    Object.assign(m, { initialDelayMs: 0, pollIntervalMs: 0, writeSettleMs: 0, verifyDelayMs: 0, profileSettleMs: 0 })
+    expect(m.writesEnabled).toBe(false)
+    expect(await m.switchProfile(3)).toBe(3)
+    expect(Array.from(dev.writes[0].subarray(0, 8))).toEqual([0, 2, 6, 1, 0, 0, 3, 0])
+    expect(dev.profile).toBe(3)
+    await expect(m.switchProfile(7)).rejects.toThrow(RangeError)
+    await expect(m.setPolling(4000)).rejects.toThrow('Écritures désactivées')
+  })
+
+  it('les profils sont indépendants', async () => {
+    const { m, dev } = writableMouse()
+    m.profileSettleMs = 0
+    await m.setPolling(4000)
+    await m.switchProfile(2)
+    expect((await m.readAll()).pollingHz).toBe(1000)
+    await m.switchProfile(1)
+    expect((await m.readAll()).pollingHz).toBe(4000)
+    expect(dev.profiles[2].polling).toBe(0x08)
+  })
+
+  it('copie un profil vers un autre et reste sur la cible', async () => {
+    const dev = realF01() // profil 1 = config d'Eric
+    const { m } = writableMouse(dev)
+    m.profileSettleMs = 0
+    dev.profiles[1].buttons[4] = [9, 1, 0]
+    const source = await m.readAll()
+    const steps: string[] = []
+    const { snapshot, applied } = await copyProfile(m, source, 4, (label) => steps.push(label))
+    expect(applied).toBeGreaterThan(3)
+    expect(snapshot.activeProfile).toBe(4)
+    expect(dev.profile).toBe(4)
+    expect(toBackup(snapshot, 't').settings).toEqual(toBackup(source, 't').settings)
+    expect(dev.profiles[4].buttons[4]).toEqual([9, 1, 0])
+    expect(dev.profiles[4].lod).toBe(8)
+    expect(steps[0]).toBe('Passage au profil 4')
+    await expect(copyProfile(m, snapshot, 4)).rejects.toThrow('identiques')
   })
 })

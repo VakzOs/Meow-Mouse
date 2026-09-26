@@ -1,6 +1,30 @@
 import type { FeatureHidLike } from './device'
 import { FUSION_REPORT_SIZE, fusionChecksum } from './protocol'
 
+function defaultState() {
+  return {
+    battery: 88,
+    charging: 0,
+    polling: 0x08,
+    debounce: 2,
+    motionSync: 0,
+    angle: 0,
+    ripple: 0,
+    lowPower: 10,
+    powerSaving: 300,
+    lod: 10,
+    dpis: [400, 800, 1600, 3200, 6400, 12800],
+    activeStage: 2,
+    colors: [[255, 0, 0], [0, 0, 255], [0, 255, 0], [255, 255, 0], [0, 255, 255], [255, 0, 255]],
+    brightness: 128,
+    effect: 1,
+    speedRaw: 50,
+    buttons: { 1: [1, 1, 0], 2: [1, 2, 0], 3: [1, 3, 0], 4: [1, 4, 0], 5: [1, 5, 0], 11: [9, 3, 0] } as Record<number, number[]>,
+  }
+}
+
+export type MockState = ReturnType<typeof defaultState>
+
 /**
  * Faux dongle Feinmann 8K : répond « pas prêt » (0x02) au premier
  * GET_REPORT, puis la vraie réponse, comme le matériel.
@@ -23,24 +47,18 @@ export class MockFeinmannDongle implements FeatureHidLike {
   prefixReportId = false
 
   profile = 1
-  state = {
-    battery: 88,
-    charging: 0,
-    polling: 0x08,
-    debounce: 2,
-    motionSync: 0,
-    angle: 0,
-    ripple: 0,
-    lowPower: 10,
-    powerSaving: 300,
-    lod: 10,
-    dpis: [400, 800, 1600, 3200, 6400, 12800],
-    activeStage: 2,
-    colors: [[255, 0, 0], [0, 0, 255], [0, 255, 0], [255, 255, 0], [0, 255, 255], [255, 0, 255]],
-    brightness: 128,
-    effect: 1,
-    speedRaw: 50,
-    buttons: { 1: [1, 1, 0], 2: [1, 2, 0], 3: [1, 3, 0], 4: [1, 4, 0], 5: [1, 5, 0], 11: [9, 3, 0] } as Record<number, number[]>,
+
+  /** Réglages de chacun des 6 profils (index 1 à 6). */
+  readonly profiles: MockState[] = Array.from({ length: 7 }, () => defaultState())
+
+  /** Réglages du profil actif. */
+  get state(): MockState {
+    return this.profiles[this.profile]
+  }
+
+  /** Profil visé par une trame : octet 6, ou le profil actif si 0. */
+  private stateFor(profileByte: number): MockState {
+    return this.profiles[profileByte >= 1 && profileByte <= 6 ? profileByte : this.profile]
   }
 
   private pending: Uint8Array | null = null
@@ -74,11 +92,12 @@ export class MockFeinmannDongle implements FeatureHidLike {
   readonly writes: Uint8Array[] = []
 
   private applyWrite(q: Uint8Array) {
-    const s = this.state
+    const s = this.stateFor(q[6])
     this.writes.push(q)
     const key = `${q[1]}:${q[2]}:${q[3]}`
     const d = q.subarray(7)
     switch (key) {
+      case '2:6:1': if (q[6] >= 1 && q[6] <= 6) this.profile = q[6]; break
       case '1:9:2': s.polling = d[0]; break
       case '4:3:3': s.debounce = d[0]; break
       case '7:5:2': s.motionSync = d[0]; break
@@ -101,7 +120,7 @@ export class MockFeinmannDongle implements FeatureHidLike {
   }
 
   private answer(q: Uint8Array): Uint8Array {
-    const s = this.state
+    const s = this.stateFor(q[6])
     if (!(q[2] & 0x80)) {
       this.applyWrite(q)
       const ack = q.slice()
