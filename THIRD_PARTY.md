@@ -35,7 +35,7 @@ SOFTWARE.
 
 `src/fonts/` contient des sous-ensembles WOFF2 (latin, latin-ext) de :
 
-- **Archivo** (graisse 800, largeur 125 %) — Copyright 2019 The Archivo
+- **Archivo** (police variable, graisses 100 à 900, largeurs 62 à 125 %) — Copyright 2019 The Archivo
   Project Authors (<https://github.com/Omnibus-Type/Archivo>) ;
 - **JetBrains Mono** — Copyright 2020 The JetBrains Mono Project Authors
   (<https://github.com/JetBrains/JetBrainsMono>).

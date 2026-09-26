@@ -1,5 +1,5 @@
 // Conversion des macros d'autres logiciels de souris en script Lua Logitech,
-// exécuté ensuite par le moteur de Pulsar/Vak (electron/lua).
+// exécuté ensuite par le moteur de PULSAR/VAK (electron/lua).
 //
 //   Razer Synapse   .xml         vérifié sur des fichiers réels
 //   Corsair iCUE    .cueprofile  touches et attentes vérifiées ; mouvements : au mieux
@@ -251,7 +251,10 @@ function parseAmcLines(src: string, warnings: string[]): Step[] {
   return steps
 }
 
-export function parseAmc(src: string): ImportResult {
+/** GUIOption/RepeatType des .amc : 0 une fois, 1 en boucle tant qu'appuyé, 2 bascule (vu : 1 sur une macro de tir auto). */
+const AMC_REPEAT: Record<string, PlayMode> = { '0': 'once', '1': 'hold', '2': 'toggle' }
+
+export function parseAmc(src: string, fileName = ''): ImportResult {
   const warnings: string[] = []
   const trimmed = src.trim()
   if (!trimmed.startsWith('<')) return { format: 'amc', warnings, macros: [{ name: 'Macro Bloody', steps: parseAmcLines(src, warnings), mode: 'hold' }] }
@@ -265,8 +268,10 @@ export function parseAmc(src: string): ImportResult {
       const onPress = descendants(child(m, 'KeyDown') ?? m, 'Syntax').map((s) => s.text).join('\n')
       const onRelease = descendants(child(m, 'KeyUp') ?? { name: '', attrs: {}, children: [], text: '' }, 'Syntax').map((s) => s.text).join('\n')
       if (onRelease.trim()) warnings.push('Partie « au relâchement » (KeyUp) de la macro Bloody ignorée : seule la partie « à l\'appui » est convertie')
-      const name = textOf(m, 'Major') || textOf(m, 'Description') || `Macro Bloody ${i + 1}`
-      return { name, steps: parseAmcLines(onPress, warnings), mode: 'hold' as PlayMode }
+      const base = fileName.replace(/^.*[\\/]/, '').replace(/\.amc$/i, '')
+      const name = textOf(m, 'Major') || textOf(m, 'Description') || textOf(m, 'Software') || base || `Macro Bloody ${i + 1}`
+      const repeat = textOf(child(m, 'GUIOption'), 'RepeatType')
+      return { name, steps: parseAmcLines(onPress, warnings), mode: AMC_REPEAT[repeat] ?? 'hold' }
     }),
   }
 }
@@ -275,7 +280,7 @@ export function importMacroFile(fileName: string, text: string): ImportResult {
   const ext = fileName.toLowerCase().split('.').pop()
   if (ext === 'xml') return parseRazer(text)
   if (ext === 'cueprofile') return parseCorsair(text)
-  if (ext === 'amc') return parseAmc(text)
+  if (ext === 'amc') return parseAmc(text, fileName)
   throw new Error(`Extension .${ext} non gérée (attendu : .xml, .cueprofile ou .amc)`)
 }
 
@@ -296,8 +301,16 @@ export function durationMs(steps: Step[]) {
  */
 export function toLua(macro: ImportedMacro, trigger: number, mode: PlayMode, source: string): string {
   const triggerBtn = (Object.keys(BTN_EVENT) as Button[]).find((b) => BTN_EVENT[b] === trigger)
-  // Les appuis du bouton déclencheur contenus dans la macro sont déjà faits par le doigt.
-  const steps = macro.steps.filter((s) => !(s.t === 'btn' && s.button === triggerBtn))
+  // Macro qui ne fait que maintenir le bouton déclencheur (un appui au début,
+  // un relâchement à la fin) : le doigt le fait déjà, on retire ces deux étapes.
+  // Macro qui le tape plusieurs fois (tir automatique) : on garde tout.
+  const isOwn = (s: Step) => s.t === 'btn' && s.button === triggerBtn
+  const own = macro.steps.filter(isOwn)
+  const downAt = macro.steps.findIndex((s) => isOwn(s) && s.t === 'btn' && s.down)
+  const upAt = macro.steps.findIndex((s) => isOwn(s) && s.t === 'btn' && !s.down)
+  const actions = macro.steps.map((s, i) => (s.t === 'move' || s.t === 'key' || s.t === 'wheel' ? i : -1)).filter((i) => i >= 0)
+  const holdOnly = own.length <= 2 && (downAt < 0 || actions.every((i) => i > downAt && (upAt < 0 || i < upAt)))
+  const steps = holdOnly ? macro.steps.filter((s) => !isOwn(s)) : macro.steps
   const lua = (k: Key) => (typeof k === 'number' ? `0x${k.toString(16)}` : JSON.stringify(k))
   const rows = steps.map((s) => {
     switch (s.t) {
@@ -309,7 +322,7 @@ export function toLua(macro: ImportedMacro, trigger: number, mode: PlayMode, sou
     }
   })
   const modeLabel = { once: 'une fois à chaque appui', hold: 'en boucle tant que le bouton est appuyé', toggle: 'en boucle, démarrée / arrêtée par un appui' }[mode]
-  return `-- « ${macro.name.replace(/\n/g, ' ')} », converti depuis ${source} par Pulsar/Vak.
+  return `-- « ${macro.name.replace(/\n/g, ' ')} », converti depuis ${source} par PULSAR/VAK.
 -- Bouton ${trigger}, ${modeLabel}. ${steps.length} étapes, ${durationMs(steps)} ms par passage.
 ${trigger === 1 ? 'EnablePrimaryMouseButtonEvents(true)\n' : ''}
 local TRIGGER = ${trigger}      -- 1 gauche, 2 droit, 3 molette, 4 arrière, 5 avant

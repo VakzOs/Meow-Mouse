@@ -183,17 +183,6 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
         </pre>
       </section>
 
-      <section className="card card-pad small muted" style={{ lineHeight: 1.6 }}>
-        <b>Autres logiciels</b>Les onglets Razer (.xml), Corsair (.cueprofile), Bloody, A4Tech X7 et Sharkoon (.amc) convertissent
-        leurs macros en script Lua. <b>Compatible Logitech</b> OnEvent (PROFILE_ACTIVATED / DEACTIVATED, MOUSE_BUTTON_PRESSED / RELEASED), PressKey, ReleaseKey,
-        PressAndReleaseKey, PressMouseButton, ReleaseMouseButton, PressAndReleaseMouseButton, IsMouseButtonPressed, MoveMouseRelative,
-        MoveMouseTo, MoveMouseWheel, GetMousePosition, IsModifierPressed, IsKeyLockOn, Sleep, GetRunningTime, GetDate, OutputLogMessage,
-        ClearLog, EnablePrimaryMouseButtonEvents, SetMouseDPITableIndex (palier de la souris), SetMouseSpeed / GetMouseSpeed (vitesse du
-        pointeur Windows, rétablie à l'arrêt du script), PlayMacro / PressMacro / ReleaseMacro / AbortMacro avec le nom d'une macro de la
-        page Macros. Comme chez Logitech, le clic gauche n'arrive au script qu'après EnablePrimaryMouseButtonEvents(true).
-        <br />
-        Attention : certains anti-triches (Vanguard, FACEIT…) peuvent refuser ou sanctionner les entrées simulées.
-      </section>
     </div>
   )
 }
