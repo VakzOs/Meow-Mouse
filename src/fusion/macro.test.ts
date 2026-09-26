@@ -83,6 +83,16 @@ describe('écriture et lecture des macros', () => {
     expect(back.name).toBe('Combo')
   })
 
+  it('supprime une macro et vérifie la liste', async () => {
+    const { m, dev } = mouse()
+    await m.writeMacro(1, 'A', keyStroke(4, 10, 10))
+    await m.writeMacro(2, 'B', keyStroke(5, 10, 10))
+    const before = dev.writes.length
+    await m.deleteMacro(1)
+    expect(await m.listMacros()).toEqual([2])
+    expect(Array.from(dev.writes[before].subarray(1, 4))).toEqual([0x06, 0x04, 0x02])
+  })
+
   it('refuse d’écrire hors mode Modifier', async () => {
     const { m, dev } = mouse()
     m.writesEnabled = false

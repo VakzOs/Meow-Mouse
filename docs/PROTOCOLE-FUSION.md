@@ -87,7 +87,7 @@ L'octet 6 porte le **numéro de macro** (1…), pas le profil.
 
 | Commande | Rôle | Détails |
 |---|---|---|
-| `06/04/02` | réinitialise la macro n (avant réécriture) | sans données |
+| `06/04/02` | réinitialise la macro n (avant réécriture) ; Pulsar-Vak s'en sert aussi pour **supprimer** (hypothèse, vérifiée par relecture de la liste ; repli : longueur 0) | sans données |
 | `06/03/06` | longueur totale du flux | `[7..8]` = longueur **big-endian** |
 | `06/06/<6+n>` | bloc de données | `[7..8]` = position big-endian, `[9..11]` = 0, données à partir de `[12]`, n ≤ 50 |
 | `06/05/3a` | nom | `[9..10]` = longueur en octets (big-endian), texte UTF-16LE à partir de `[12]` |
