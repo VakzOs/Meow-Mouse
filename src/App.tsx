@@ -50,6 +50,30 @@ async function pulsarDevices(): Promise<HIDDevice[]> {
   return all.filter((d) => FILTERS.some((f) => f.vendorId === d.vendorId && (f.productId === undefined || f.productId === d.productId)))
 }
 
+let lastProbeError = ''
+
+/**
+ * Le dongle expose plusieurs interfaces qui se ressemblent ; selon le système,
+ * une seule accepte les rapports feature. On essaie chacune avec une lecture
+ * sans effet (profil actif) et on garde la première qui répond.
+ */
+async function pickFusion(candidates: HIDDevice[], log: (dir: LogDirection, msg: string) => void): Promise<{ device: HIDDevice } | null> {
+  for (const [i, device] of candidates.entries()) {
+    const probe = new FeinmannF01(device, log)
+    try {
+      await probe.open()
+      await probe.activeProfile()
+      if (candidates.length > 1) log('info', `interface ${i + 1}/${candidates.length} retenue`)
+      return { device }
+    } catch (e) {
+      lastProbeError = e instanceof Error ? e.message : String(e)
+      log('info', `interface ${i + 1}/${candidates.length} ignorée : ${lastProbeError}`)
+      await probe.close().catch(() => {})
+    }
+  }
+  return null
+}
+
 function describeCollections(d: HIDDevice): string {
   return JSON.stringify(
     d.collections.map((c) => ({
@@ -221,8 +245,13 @@ export default function App() {
     }
     if (!devices.length) return
     devices.forEach((d) => addLog('info', `${d.productName} ${hex4(d.productId)} : ${describeCollections(d)}`))
-    const f = devices.find(hasFusionChannel)
-    if (f) return readFusion(f, false)
+    const fusionCandidates = devices.filter(hasFusionChannel)
+    if (fusionCandidates.length) {
+      const f = await pickFusion(fusionCandidates, addLog)
+      if (f) return readFusion(f.device, false)
+      setError(`La souris ne répond sur aucune interface du dongle (${fusionCandidates.length} essayées) : ${lastProbeError}. Ferme Pulsar Fusion2, bouge la souris, puis réessaie.`)
+      return
+    }
     const b = devices.find(hasConfigChannel)
     if (b) return readBibimbap(b, false)
     setError('Aucun canal de configuration reconnu sur cet appareil. Exporte le diagnostic (Journal HID) et envoie-le-moi.')
