@@ -461,6 +461,9 @@ export default function App() {
     setToast({ kind: 'busy', text: `Passage à « ${nameOf(p)} »…` })
     try {
       await fusion.mouse.switchProfile(p)
+      // Profil confirmé par la souris : l'afficher tout de suite, puis relire ses réglages.
+      setFusion((f) => (f ? { ...f, snap: { ...f.snap, activeProfile: p } } : f))
+      setToast({ kind: 'busy', text: `« ${nameOf(p)} » actif, lecture de ses réglages…` })
       const snap = await fusion.mouse.readAll()
       setFusion((f) => (f ? { ...f, snap } : f))
       setToast({ kind: 'ok', text: `« ${nameOf(p)} » actif, réglages relus` })
