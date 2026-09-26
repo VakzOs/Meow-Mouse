@@ -64,6 +64,7 @@ public static class PvFg {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 }
 "@
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $last = $null
 while ($true) {
   $n = ''
@@ -104,7 +105,7 @@ function startWatcher() {
 function listWindows() {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve([])
-    const ps = "Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object ProcessName, MainWindowTitle | ConvertTo-Json -Compress"
+    const ps = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object ProcessName, MainWindowTitle | ConvertTo-Json -Compress"
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, out) => {
       if (err) return resolve([])
       try {

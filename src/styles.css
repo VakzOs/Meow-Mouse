@@ -380,3 +380,11 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .side .version .logo span { color: var(--accent-text); }
 
 .charging { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; vertical-align: -1px; }
+
+/* Grand « / » du logo en fond, en bas à droite (derrière les cartes). */
+.bg-slash {
+  position: fixed; right: 56px; bottom: 40px; z-index: 0; pointer-events: none;
+  width: min(22vw, 240px); height: auto; fill: var(--accent); opacity: 0.22;
+}
+.dark .bg-slash { opacity: 0.32; }
+.shell > .main, .shell > .side { position: relative; z-index: 1; }
