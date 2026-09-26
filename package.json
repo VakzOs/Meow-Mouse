@@ -1,7 +1,7 @@
 {
   "name": "pulsar-vak",
   "private": true,
-  "version": "0.10.2",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "typecheck": "tsc -b",
     "build:single": "vite build -c vite.single.config.ts && node -e \"require('fs').renameSync('dist-single/index.html','dist-single/pulsar-vak.html')\"",
     "app": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never"
+    "dist:win": "npm run build && node tools/build-info.cjs && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

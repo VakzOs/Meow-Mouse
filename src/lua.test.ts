@@ -166,3 +166,32 @@ describe('gestion des scripts : robustesse', () => {
     expect(sent.slice(-3)).toEqual(['k u 42 0', 'm u L', 'b -'])
   })
 })
+
+describe('mise à jour depuis le dépôt', () => {
+  it('compte les nouveautés de origin/main et lit leur version', async () => {
+    const { execSync } = require('node:child_process')
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { checkUpdate } = require('../electron/update.cjs')
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-maj-'))
+    const sh = (cmd: string, cwd = tmp) => execSync(cmd, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).toString().trim()
+    sh('git init -q --bare -b main origin.git')
+    sh('git clone -q origin.git dev 2>/dev/null')
+    const dev = path.join(tmp, 'dev')
+    const commit = (version: string) => {
+      fs.writeFileSync(path.join(dev, 'package.json'), JSON.stringify({ version }))
+      sh(`git add -A && git commit -qm v${version} && git push -q origin HEAD:main`, dev)
+      return sh('git rev-parse HEAD', dev)
+    }
+    const built = commit('0.11.0')
+    sh('git clone -q origin.git pc')
+    const repo = path.join(tmp, 'pc')
+    expect(await checkUpdate({ repo, commit: built })).toMatchObject({ available: false, behind: 0, version: '0.11.0' })
+    commit('0.11.1')
+    commit('0.12.0')
+    expect(await checkUpdate({ repo, commit: built })).toMatchObject({ available: true, behind: 2, version: '0.12.0' })
+    expect((await checkUpdate(null)).error).toContain('construire-windows.bat')
+    expect((await checkUpdate({ repo: path.join(tmp, 'absent'), commit: built })).error).toContain('introuvable')
+  })
+})

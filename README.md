@@ -66,6 +66,13 @@ fengari (Lua 5.3 + compléments 5.1) dans un fil séparé ; entrées simulées e
 lecture des boutons par un petit assistant C# compilé par PowerShell (aucune
 installation). Non gérés : macros G HUB (`PlayMacro`), vitesse du pointeur.
 
+**Mises à jour** (application) : l'installateur retient le dossier du dépôt
+et le commit de sa construction (`electron/build-info.json`). Menu de la zone
+de notification « Rechercher une mise à jour » (et vérification automatique
+toutes les 6 h, notification si du nouveau est sur `main`) ; « Mettre à
+jour » lance `construire-windows.bat --installer`, qui récupère le code,
+reconstruit, installe sans question et relance l'appli.
+
 **Alertes batterie** (application) : notification Windows quand la batterie
 passe sous 20 %, puis sous 10 % (réarmée par la charge).
 
