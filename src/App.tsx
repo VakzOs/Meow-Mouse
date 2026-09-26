@@ -540,7 +540,12 @@ export default function App() {
           <button className="btn tall inv" disabled={!supported || busy} onClick={connect}>
             {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
           </button>
-          <span className="version">PULSAR/VAK v{__APP_VERSION__}</span>
+          <div className="version">
+            <span className="logo">
+              PULSAR<span>/</span>VAK
+            </span>
+            <span>v{__APP_VERSION__}</span>
+          </div>
         </div>
       </aside>
 
