@@ -92,7 +92,7 @@ L'octet 6 porte le **numéro de macro** (1…), pas le profil.
 | `06/06/<6+n>` | bloc de données | `[7..8]` = position big-endian, `[9..11]` = 0, données à partir de `[12]`, n ≤ 50 |
 | `06/05/3a` | nom | `[9..10]` = longueur en octets (big-endian), texte UTF-16LE à partir de `[12]` |
 | `06/85/3a` | relecture du nom | données `[00 00 00 08]` (longueur) |
-| `06/82/38` (profil 0) | nombre de macros | `[6]` = nombre de macros ; les octets suivants sont des **restes de la réponse précédente** (pas une liste de numéros). Pulsar-Vak interroge donc la longueur de chaque emplacement 1 à 8. |
+| `06/82/38` (profil 0) | nombre de macros | `[6]` = nombre de macros ; les octets suivants sont des **restes de la réponse précédente** (pas une liste de numéros). Pulsar-Vak interroge donc la longueur (`06/83/06`) de chaque emplacement 1 à 8 ; **un emplacement vide ne répond pas** (délai court de 250 ms, puis considéré vide). |
 
 Les réponses de la catégorie 06 arrivent **immédiatement** (le dongle stocke, pas d'aller-retour radio).
 
