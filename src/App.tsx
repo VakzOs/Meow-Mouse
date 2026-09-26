@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import FusionEditor from './FusionEditor'
 import MouseTester from './MouseTester'
+import ProfileBar from './ProfileBar'
 import { backupFileName, toBackup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
@@ -107,6 +108,7 @@ export default function App() {
         mouse.initialDelayMs = 5
         mouse.writeSettleMs = 150
         mouse.verifyDelayMs = 50
+        mouse.profileSettleMs = 100
       }
       const snap = await mouse.readAll()
       setFusion({ mouse, snap, device, demo })
@@ -298,7 +300,8 @@ export default function App() {
               </div>
             )}
 
-            {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
+            {fusion && <ProfileBar mouse={fusion.mouse} snap={fusion.snap} editing={editing} onSnap={onFusionChange} />}
+          {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
 
             <section className="grid">
               <div className="card">

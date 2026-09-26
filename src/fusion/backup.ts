@@ -293,3 +293,27 @@ export function diffBackup(cur: FusionSnapshot, b: Backup): Change[] {
 export function backupFileName(b: Backup): string {
   return `pulsar-f01-profil${b.profile}-${b.date.slice(0, 19).replace(/[:T]/g, '-')}.json`
 }
+
+/**
+ * Copie les réglages d'un profil vers un autre : active le profil cible,
+ * écrit ce qui diffère (avec vérification), puis relit tout. La souris reste
+ * sur le profil cible.
+ */
+export async function copyProfile(
+  mouse: FeinmannF01,
+  source: FusionSnapshot,
+  target: number,
+  onStep: (label: string, index: number, total: number) => void = () => {},
+): Promise<{ snapshot: FusionSnapshot; applied: number }> {
+  if (source.activeProfile === target) throw new BackupError('Profil source et cible identiques')
+  const backup = toBackup(source, 'copie de profil')
+  onStep(`Passage au profil ${target}`, 0, 1)
+  await mouse.switchProfile(target)
+  const dest = await mouse.readAll()
+  const changes = diffBackup(dest, backup)
+  for (const [i, c] of changes.entries()) {
+    onStep(c.label, i + 1, changes.length)
+    await c.apply(mouse, target)
+  }
+  return { snapshot: await mouse.readAll(), applied: changes.length }
+}

@@ -88,6 +88,8 @@ export class FeinmannF01 {
   verifyDelayMs = 200
   /** Garde-fou : aucune écriture tant que l'interface ne l'a pas autorisé. */
   writesEnabled = false
+  /** Délai supplémentaire après un changement de profil (sinon la lecture suivante vise l'ancien). */
+  profileSettleMs = 500
 
   constructor(
     readonly device: FeatureHidLike,
@@ -132,15 +134,15 @@ export class FeinmannF01 {
     )
   }
 
-  private command(c: FusionCommand): Promise<void> {
-    const run = () => this.doCommand(c)
+  private command(c: FusionCommand, allowLocked = false): Promise<void> {
+    const run = () => this.doCommand(c, allowLocked)
     const p = this.queue.then(run, run)
     this.queue = p.catch(() => {})
     return p
   }
 
-  private async doCommand(c: FusionCommand): Promise<void> {
-    if (!this.writesEnabled) throw new Error('Écritures désactivées')
+  private async doCommand(c: FusionCommand, allowLocked: boolean): Promise<void> {
+    if (!this.writesEnabled && !allowLocked) throw new Error('Écritures désactivées')
     const frame = buildWriteFrame(c)
     this.log('out', 'ÉCRITURE ' + toHex(frame.subarray(0, 16 + Math.min(32, c.payload.length))))
     await this.device.sendFeatureReport(FUSION_REPORT_ID, frame)
@@ -162,6 +164,20 @@ export class FeinmannF01 {
   }
 
   // ── Écritures ──
+
+  /**
+   * Change le profil actif (1 à 6). Autorisé hors mode Modifier : aucun
+   * réglage n'est modifié, la souris utilise simplement un autre profil.
+   */
+  async switchProfile(profile: number): Promise<number> {
+    checkProfile(profile)
+    await this.command({ cat: 0x02, reg: 0x06, sub: 0x01, profile, payload: [] }, true)
+    await sleep(this.profileSettleMs)
+    const got = await this.activeProfile()
+    if (got !== profile) throw new WriteVerifyError(`Profil actif : demandé ${profile}, relu ${got}`)
+    this.log('info', `Profil actif = ${got} (vérifié)`)
+    return got
+  }
 
   async setPolling(hz: number) {
     const v = POLLING_TO_BYTE[hz]

@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.6 — lecture, écritures, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
+**v0.7 — profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -25,6 +25,11 @@ molette, profil, multimédia, double-clic, désactivé, raccourci clavier captur
 au clavier). Garde-fous : clic gauche verrouillé, affectations inconnues
 refusées, retour automatique à l'ancienne affectation si la relecture échoue,
 bouton « Boutons d'usine ».
+
+**Profils** : 6 profils embarqués, chacun avec tous ses réglages. Choisir le
+profil actif (autorisé hors mode Modifier, rien n'est écrit dans les réglages),
+les nommer (noms gardés dans le navigateur) et copier le profil actif vers un
+autre (écriture des seules différences, chacune vérifiée).
 
 **LED** : effet (éteint, fixe, respiration), luminosité, vitesse de
 respiration et couleur de chaque palier DPI.
@@ -60,7 +65,7 @@ logiciel à la fois doit lui parler.
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
 | 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros | en cours |
-| 5 | Ce qui fait la différence (profils par jeu, tests de polling et de clic…) | |
+| 5 | Profils nommés et copie ✅ (à valider en réel) · macros · profils par jeu automatiques | en cours |
 | 6 | PWA, hébergement | |
 
 ## Structure
@@ -71,5 +76,6 @@ src/protocol/              protocole Bibimbap (report ID 8)
 src/model.ts               vue commune aux deux protocoles
 src/FusionEditor.tsx       édition des réglages (protocole Fusion)
 src/MouseTester.tsx        testeur de boutons, molette et polling
+src/ProfileBar.tsx         profils : choix, noms, copie
 src/App.tsx                interface
 ```
