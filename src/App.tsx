@@ -9,7 +9,6 @@ import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
-import { voltageGuesses, type ProbeRow } from './batteryProbe'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { desktop, profileFor, type AutoConfig, type FirmwareInfo } from './desktop'
 import Games from './ui/Games'
@@ -144,7 +143,6 @@ export default function App() {
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [charge, setCharge] = useState<ChargePoint[]>([])
   const [firmware, setFirmware] = useState<FirmwareInfo | null>(null)
-  const [probe, setProbe] = useState<{ at: Date; charging: boolean; rows: ProbeRow[] } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
   const [writing, setWriting] = useState(false)
@@ -659,61 +657,6 @@ export default function App() {
               if (!(await desktop!.firmware.openFusion2())) setToast({ kind: 'error', text: 'Fusion2 introuvable : installe-le depuis pulsar.gg/download.' })
             }}
           />
-        )}
-
-        {section === 'log' && fusion && !fusion.demo && (
-          <section className="card w-760" style={{ maxWidth: 960 }}>
-            <div className="card-head">
-              <h2>
-                Sonde batterie
-                <Hint text="Lit les registres batterie de la souris (lecture seule, rien n'est modifié) pour chercher la tension ou la capacité. Lance-la une fois sur batterie et une fois en charge, puis exporte le diagnostic." />
-              </h2>
-              <button
-                className="btn inv"
-                disabled={locked}
-                onClick={async () => {
-                  setWriting(true)
-                  setToast({ kind: 'busy', text: 'Sonde de la batterie (environ 10 s)…' })
-                  try {
-                    const charging = !!fusion.snap.battery?.charging
-                    const rows = await fusion.mouse.probeBattery()
-                    setProbe({ at: new Date(), charging, rows })
-                    setToast({ kind: 'ok', text: `Sonde terminée : ${rows.filter((r) => r.bytes).length} registre(s) ont répondu` })
-                  } catch (e) {
-                    setToast({ kind: 'error', text: `Sonde : ${e instanceof Error ? e.message : String(e)}` })
-                  } finally {
-                    setWriting(false)
-                  }
-                }}
-              >
-                Sonder la batterie
-              </button>
-            </div>
-            {probe && (
-              <div className="card-pad small">
-                <p className="muted" style={{ marginTop: 0 }}>
-                  {probe.at.toLocaleTimeString()} · {probe.charging ? 'en charge' : 'sur batterie'} · batterie {fusion.snap.battery?.level ?? '?'} %
-                </p>
-                {(() => {
-                  const g = voltageGuesses(probe.rows)
-                  return g.length ? (
-                    <p style={{ color: 'var(--accent-text)', fontWeight: 600 }}>
-                      Tension possible : {g.map((x) => `${(x.mv / 1000).toFixed(2)} V (registre 0x${(x.reg | 0x80).toString(16)}, octet ${x.at + 6}, ${x.order})`).join(' · ')}
-                    </p>
-                  ) : (
-                    <p className="muted">Aucune valeur ne ressemble à une tension (3,0 à 4,4 V).</p>
-                  )
-                })()}
-                <pre className="log" style={{ maxHeight: 280 }}>
-                  {probe.rows.map((r) => (
-                    <div key={r.reg} className={r.bytes ? 'in' : 'info'}>
-                      08/{(r.reg | 0x80).toString(16)} {r.bytes ? r.bytes.map((b) => b.toString(16).padStart(2, '0')).join(' ') : '— pas de réponse'}
-                    </div>
-                  ))}
-                </pre>
-              </div>
-            )}
-          </section>
         )}
 
         {section === 'tester' && <MouseTester />}
