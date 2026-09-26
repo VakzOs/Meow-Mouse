@@ -1,0 +1,53 @@
+// Fonctions de l'application de bureau (Electron, electron/preload.cjs).
+// Absentes dans le navigateur : `desktop` vaut alors undefined.
+
+export interface GameRule {
+  /** Nom du programme, sans « .exe » (ex. « League of Legends »). */
+  exe: string
+  profile: number
+}
+
+export interface AutoConfig {
+  enabled: boolean
+  /** Profil hors jeu (0 = ne rien changer). */
+  defaultProfile: number
+  rules: GameRule[]
+}
+
+export interface OpenWindow {
+  name: string
+  title: string
+}
+
+export interface DesktopApi {
+  getConfig(): Promise<AutoConfig>
+  setConfig(c: AutoConfig): Promise<AutoConfig>
+  listWindows(): Promise<OpenWindow[]>
+  getForeground(): Promise<string>
+  getAutoStart(): Promise<boolean>
+  setAutoStart(on: boolean): Promise<void>
+  setStatus(s: { profile?: number; battery?: number | null; charging?: boolean; names?: Record<number, string> }): void
+  onForeground(cb: (exe: string) => void): () => void
+  onTrayProfile(cb: (profile: number) => void): () => void
+  onConfig(cb: (c: AutoConfig) => void): () => void
+}
+
+export const desktop: DesktopApi | undefined = (globalThis as { pulsarDesktop?: DesktopApi }).pulsarDesktop
+
+/** Programmes à ignorer : l'appli elle-même et le bureau Windows (garder le profil en cours). */
+const IGNORED = new Set(['', 'pulsar-vak', 'electron', 'explorer', 'shellexperiencehost', 'searchhost', 'startmenuexperiencehost', 'lockapp'])
+
+const norm = (exe: string) => exe.trim().replace(/\.exe$/i, '').toLowerCase()
+
+/**
+ * Profil à activer quand `exe` passe au premier plan, ou null pour ne rien
+ * changer (mode désactivé, programme ignoré, pas de profil par défaut).
+ */
+export function profileFor(config: AutoConfig, exe: string): number | null {
+  if (!config.enabled) return null
+  const n = norm(exe)
+  if (IGNORED.has(n)) return null
+  const rule = config.rules.find((r) => norm(r.exe) === n)
+  if (rule) return rule.profile
+  return config.defaultProfile >= 1 && config.defaultProfile <= 6 ? config.defaultProfile : null
+}

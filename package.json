@@ -1,7 +1,7 @@
 {
   "name": "pulsar-vak",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,13 +9,17 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "build:single": "vite build -c vite.single.config.ts && node -e \"require('fs').renameSync('dist-single/index.html','dist-single/pulsar-vak.html')\""
+    "build:single": "vite build -c vite.single.config.ts && node -e \"require('fs').renameSync('dist-single/index.html','dist-single/pulsar-vak.html')\"",
+    "app": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/w3c-web-hid": "^1.0.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "electron": "^44.4.5",
+    "electron-builder": "^26.15.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
     "vite-plugin-singlefile": "^2.3.3",
@@ -24,5 +28,34 @@
   "dependencies": {
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
+  },
+  "description": "Configurateur de la souris Pulsar Feinmann F01",
+  "author": "VakzOs",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "fr.vakzos.pulsarvak",
+    "productName": "Pulsar-Vak",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "electron/icon.png",
+      "artifactName": "Pulsar-Vak-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Pulsar-Vak"
+    }
   }
 }

@@ -1,0 +1,53 @@
+# Construit l'application Windows (installateur NSIS) sur une machine Windows
+# et la publie dans les Releases (une release par version de package.json).
+name: Application Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Construire l'installateur
+        run: npm run dist:win
+
+      - name: Version
+        id: v
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pulsar-Vak-Setup-${{ steps.v.outputs.version }}
+          path: release/*.exe
+
+      - name: Publier la release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" release/*.exe --clobber
+          else
+            gh release create "v$VERSION" release/*.exe --title "Pulsar-Vak $VERSION" \
+              --notes "Installateur Windows : télécharge Pulsar-Vak-Setup-$VERSION.exe ci-dessous."
+          fi
