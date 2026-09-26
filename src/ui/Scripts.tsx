@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { desktop, type ScriptButton, type ScriptConfig, type ScriptLogLine, type ScriptStatus } from '../desktop'
+import { FORMATS, type FormatId } from '../importers/macroFiles'
+import { Segmented } from './common'
+import ImportMacro from './ImportMacro'
 
 const BLOCK_CHOICES: { id: ScriptButton; label: string }[] = [
   { id: 'R', label: 'Clic droit (2)' },
@@ -28,6 +31,8 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
   const [log, setLog] = useState<ScriptLogLine[]>([])
   const [windows, setWindows] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState<FormatId>('logitech')
+  const [converted, setConverted] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const logBox = useRef<HTMLPreElement>(null)
 
@@ -76,10 +81,29 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
     setDraft({ ...draft, code })
   }
 
+  const TRIGGER_BLOCK: Record<number, ScriptButton | undefined> = { 3: 'M', 4: 'X1', 5: 'X2' }
+  const onConvert = (code: string, trigger: number) => {
+    if (draft.code.trim() && !window.confirm('Remplacer le script actuel de ce profil par la macro convertie ?')) return
+    // Bouton latéral ou molette : son action d'origine gênerait (Précédent / Suivant…).
+    const b = TRIGGER_BLOCK[trigger]
+    setDraft({ ...draft, code, block: b && !draft.block.includes(b) ? [...draft.block, b] : draft.block })
+    setConverted('Macro convertie : vérifie le script ci-dessous, puis « Enregistrer » et active le script.')
+    setTab('logitech')
+  }
+
   return (
     <div className="stack" style={{ maxWidth: 1100 }}>
       {!windows && <div className="notice">Les clics et touches simulés ne fonctionnent que sous Windows.</div>}
-      <section className="card">
+      <Segmented
+        options={FORMATS.map((f) => ({ value: f.id, label: <span title={`${f.soft} · ${f.ext}`}>{f.label}</span> }))}
+        value={tab}
+        onPick={(t) => { setTab(t); setConverted(null) }}
+        label="Format"
+        className="big"
+      />
+      {tab !== 'logitech' && <ImportMacro key={tab} format={tab} onConvert={onConvert} />}
+      {tab === 'logitech' && converted && <div className="notice">{converted}</div>}
+      {tab === 'logitech' && <section className="card">
         <div className="row" style={{ borderTop: 'none' }}>
           <span>
             Script de « {nameOf(profile)} »
@@ -142,7 +166,7 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
             </button>
           </div>
         </div>
-      </section>
+      </section>}
 
       <section className="card">
         <div className="card-head">
@@ -160,7 +184,8 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
       </section>
 
       <section className="card card-pad small muted" style={{ lineHeight: 1.6 }}>
-        <b>Compatible Logitech</b> : OnEvent (PROFILE_ACTIVATED / DEACTIVATED, MOUSE_BUTTON_PRESSED / RELEASED), PressKey, ReleaseKey,
+        <b>Autres logiciels</b>Les onglets Razer (.xml), Corsair (.cueprofile), Bloody, A4Tech X7 et Sharkoon (.amc) convertissent
+        leurs macros en script Lua. <b>Compatible Logitech</b> OnEvent (PROFILE_ACTIVATED / DEACTIVATED, MOUSE_BUTTON_PRESSED / RELEASED), PressKey, ReleaseKey,
         PressAndReleaseKey, PressMouseButton, ReleaseMouseButton, PressAndReleaseMouseButton, IsMouseButtonPressed, MoveMouseRelative,
         MoveMouseTo, MoveMouseWheel, GetMousePosition, IsModifierPressed, IsKeyLockOn, Sleep, GetRunningTime, GetDate, OutputLogMessage,
         ClearLog, EnablePrimaryMouseButtonEvents, SetMouseDPITableIndex (palier de la souris), SetMouseSpeed / GetMouseSpeed (vitesse du
