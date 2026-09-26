@@ -7,11 +7,22 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.1 — lecture seule.** Lit et affiche l'identité, la batterie, les versions
-de firmware, le polling, le LOD, les paliers DPI, les boutons… Aucune écriture
-n'est envoyée à la souris : le code refuse les commandes d'écriture.
+**v0.3 — lecture et premières écritures (protocole Fusion).** Lit le profil
+actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
+DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
+réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
+palier actif), le LOD, le debounce, Motion Sync, l'angle snapping, le ripple,
+la veille et le mode économie. Chaque écriture est validée avant envoi, puis
+relue pour vérification. Tant que ce mode n'est pas activé, rien n'est écrit.
 
-Le protocole est documenté dans [`docs/PROTOCOLE.md`](docs/PROTOCOLE.md).
+Deux protocoles, choisis automatiquement :
+
+- **Fusion** : dongle Feinmann 8K `3710:5404`, la F01 vendue avec le dongle 8K →
+  [`docs/PROTOCOLE-FUSION.md`](docs/PROTOCOLE-FUSION.md), repris de
+  [pulsar-mouse-linux](https://github.com/packerlschupfer/pulsar-mouse-linux)
+  (MIT, voir [`THIRD_PARTY.md`](THIRD_PARTY.md)) ;
+- **Bibimbap** : souris gérées par le pilote web officiel →
+  [`docs/PROTOCOLE.md`](docs/PROTOCOLE.md).
 
 ## Utiliser
 
@@ -27,9 +38,9 @@ logiciel à la fois doit lui parler.
 
 | Phase | Contenu | État |
 |---|---|---|
-| 1 | Protocole reconstitué depuis le pilote web officiel | ✅ |
-| 2 | Preuve de concept en lecture seule + export de diagnostic | ✅ à valider sur la vraie souris |
-| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | |
+| 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
+| 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
+| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ polling et DPI validés sur la vraie souris |
 | 4 | Boutons, macros, profils exportables en JSON | |
 | 5 | Ce qui fait la différence (profils par jeu, tests de polling et de clic…) | |
 | 6 | PWA, hébergement | |
@@ -37,10 +48,9 @@ logiciel à la fois doit lui parler.
 ## Structure
 
 ```
-src/protocol/constants.ts  commandes, adresses mémoire, commandes interdites
-src/protocol/frame.ts      trames de 16 octets et somme de contrôle
-src/protocol/decode.ts     décodage de la configuration (DPI PAW3955…)
-src/protocol/device.ts     dialogue avec la souris (WebHID)
-src/protocol/mock.ts       souris simulée (tests + mode démo)
+src/fusion/                protocole Fusion (dongle 3710:5404) : trames, pilote, simulateur
+src/protocol/              protocole Bibimbap (report ID 8)
+src/model.ts               vue commune aux deux protocoles
+src/FusionEditor.tsx       édition des réglages (protocole Fusion)
 src/App.tsx                interface
 ```

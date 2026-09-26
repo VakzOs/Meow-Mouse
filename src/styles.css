@@ -138,3 +138,61 @@ td:last-child { text-align: right; }
 .log .error { color: var(--error); }
 
 footer { text-align: center; margin-top: 8px; }
+
+dl .row { display: contents; }
+a { color: var(--accent); }
+
+.badge.edit { border-color: var(--warn); color: var(--warn); }
+button.danger { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
+
+.editor { border-color: var(--accent-dim); display: flex; flex-direction: column; gap: 14px; }
+.editor h2 { margin: 0; }
+.status { min-height: 20px; font-size: 14px; }
+.ok { color: var(--accent); }
+.err { color: var(--error); }
+.field {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.field > label { color: var(--muted); font-size: 14px; }
+@media (max-width: 600px) { .field { grid-template-columns: 1fr; gap: 6px; } }
+
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button {
+  background: transparent; border: 1px solid var(--border); color: var(--text);
+  padding: 6px 10px; font-weight: 500; font-size: 13px;
+}
+.seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+select, input[type='number'] {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 10px; font-size: 14px; max-width: 220px;
+}
+input[type='number'] { width: 100px; }
+
+.dpi-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dpi-cell {
+  display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px;
+}
+.dpi-cell.current { border-color: var(--accent); }
+.dpi-cell input[type='radio'] { accent-color: var(--accent); }
+button.icon { background: transparent; color: var(--muted); padding: 2px 6px; font-size: 16px; }
+.hint { grid-column: 2; display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 13px; flex-wrap: wrap; }
+@media (max-width: 600px) { .hint { grid-column: 1; } }
+
+.range { display: flex; align-items: center; gap: 12px; }
+.range input { width: 220px; accent-color: var(--accent); }
+
+.switch {
+  width: 44px; height: 24px; padding: 2px; border-radius: 999px;
+  background: var(--border); position: relative;
+}
+.switch span {
+  display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  transition: transform 0.15s;
+}
+.switch.on { background: var(--accent); }
+.switch.on span { transform: translateX(20px); }
