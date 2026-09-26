@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /** Icônes du design (tracés 24×24). */
@@ -41,6 +41,29 @@ export function LockIcon() {
   )
 }
 
+type Item = { kind: 'option'; value: string; label: ReactNode; text: string; disabled?: boolean } | { kind: 'group'; label: string }
+
+const textOf = (n: ReactNode): string =>
+  typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : isValidElement(n) ? textOf((n.props as { children?: ReactNode }).children) : ''
+
+/** Lit les <option> / <optgroup> passés en enfants (même syntaxe qu'un <select>). */
+function readItems(children: ReactNode, out: Item[] = []): Item[] {
+  Children.forEach(children, (c) => {
+    if (!isValidElement(c)) return
+    const p = c.props as { value?: string | number; children?: ReactNode; label?: string; disabled?: boolean }
+    if (c.type === 'option') out.push({ kind: 'option', value: String(p.value ?? textOf(p.children)), label: p.children, text: textOf(p.children), disabled: p.disabled })
+    else if (c.type === 'optgroup') {
+      out.push({ kind: 'group', label: p.label ?? '' })
+      readItems(p.children, out)
+    } else if (c.type === Fragment) readItems(p.children, out)
+  })
+  return out
+}
+
+/**
+ * Menu déroulant dessiné par l'appli (le menu natif de Windows ne s'arrondit
+ * pas). Même usage qu'un <select> : enfants <option> / <optgroup>.
+ */
 export function Select({ value, onChange, disabled, children, id, minWidth, label }: {
   value: string | number
   onChange: (v: string) => void
@@ -50,14 +73,140 @@ export function Select({ value, onChange, disabled, children, id, minWidth, labe
   minWidth?: number
   label?: string
 }) {
+  const items = readItems(children)
+  const options = items.filter((x): x is Extract<Item, { kind: 'option' }> => x.kind === 'option')
+  const current = options.find((o) => o.value === String(value))
+  const btn = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState<{ x: number; y: number; w: number; up: boolean; max: number } | null>(null)
+  const [active, setActive] = useState(-1)
+  const typed = useRef({ text: '', at: 0 })
+
+  const openList = () => {
+    const r = btn.current?.getBoundingClientRect()
+    if (!r || disabled) return
+    const below = window.innerHeight - r.bottom - 12
+    const above = r.top - 12
+    const up = below < 220 && above > below
+    setOpen({ x: r.left, y: up ? r.top - 4 : r.bottom + 4, w: r.width, up, max: Math.min(340, up ? above : below) })
+    setActive(options.findIndex((o) => o.value === String(value)))
+  }
+  const close = (focus = true) => {
+    setOpen(null)
+    if (focus) btn.current?.focus()
+  }
+  const pick = (i: number) => {
+    const o = options[i]
+    if (!o || o.disabled) return
+    close()
+    if (o.value !== String(value)) onChange(o.value)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!list.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false)
+    }
+    const onScroll = (e: Event) => !list.current?.contains(e.target as Node) && close(false)
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', () => close(false), { once: true })
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (open && active >= 0) list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+
+  const move = (d: number) => {
+    let i = active
+    for (let k = 0; k < options.length; k++) {
+      i = (i + d + options.length) % options.length
+      if (!options[i].disabled) break
+    }
+    setActive(i)
+  }
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (disabled) return
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+        e.preventDefault()
+        openList()
+      }
+      return
+    }
+    if (e.key === 'ArrowDown') move(1)
+    else if (e.key === 'ArrowUp') move(-1)
+    else if (e.key === 'Home') setActive(0)
+    else if (e.key === 'End') setActive(options.length - 1)
+    else if (e.key === 'Enter' || e.key === ' ') pick(active)
+    else if (e.key === 'Escape' || e.key === 'Tab') return close(e.key === 'Escape')
+    else if (e.key.length === 1) {
+      // Saisie des premières lettres.
+      const now = Date.now()
+      typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : '') + e.key.toLowerCase(), at: now }
+      const i = options.findIndex((o) => o.text.toLowerCase().startsWith(typed.current.text))
+      if (i >= 0) setActive(i)
+    } else return
+    e.preventDefault()
+  }
+
+  let n = -1
   return (
     <div className="select">
-      <select id={id} value={value} disabled={disabled} aria-label={label} style={minWidth ? { minWidth } : undefined} onChange={(e) => onChange(e.target.value)}>
-        {children}
-      </select>
+      <button
+        ref={btn}
+        id={id}
+        type="button"
+        className="select-btn"
+        disabled={disabled}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={!!open}
+        style={minWidth ? { minWidth } : undefined}
+        onClick={() => (open ? close() : openList())}
+        onKeyDown={onKey}
+      >
+        <span className="select-value">{current?.label ?? String(value)}</span>
+      </button>
       <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <path d="M2 4l4 4 4-4" />
       </svg>
+      {open &&
+        createPortal(
+          <div
+            ref={list}
+            role="listbox"
+            aria-label={label}
+            className={`select-list ${open.up ? 'up' : ''}`}
+            style={{ left: open.x, top: open.y, minWidth: open.w, maxHeight: open.max }}
+          >
+            {items.map((it, k) => {
+              if (it.kind === 'group') return <div key={`g${k}`} className="select-group">{it.label}</div>
+              const i = ++n
+              return (
+                <div
+                  key={`o${k}`}
+                  data-i={i}
+                  role="option"
+                  aria-selected={it.value === String(value)}
+                  aria-disabled={it.disabled}
+                  className={`select-option ${i === active ? 'active' : ''}`}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(i)}
+                >
+                  {it.label}
+                </div>
+              )
+            })}
+          </div>,
+          document.querySelector('.theme') ?? document.body,
+        )}
     </div>
   )
 }
@@ -72,11 +221,17 @@ export function Segmented<T extends string | number>({ options, value, onPick, d
 }) {
   // Choix affiché tout de suite (l'écriture sur la souris prend un instant) ;
   // revient à la valeur réelle si elle ne change pas.
+  // Le choix reste affiché pendant l'opération (sélecteur désactivé), puis on suit la valeur réelle.
   const [pending, setPending] = useState<T | null>(null)
+  const wasDisabled = useRef(disabled)
   useEffect(() => setPending(null), [value])
   useEffect(() => {
+    if (wasDisabled.current && !disabled) setPending(null)
+    wasDisabled.current = disabled
+  }, [disabled])
+  useEffect(() => {
     if (pending === null) return
-    const t = setTimeout(() => setPending(null), 4000)
+    const t = setTimeout(() => setPending(null), 20000) // filet de sécurité
     return () => clearTimeout(t)
   }, [pending])
   const shown = pending ?? value
@@ -85,17 +240,23 @@ export function Segmented<T extends string | number>({ options, value, onPick, d
   const box = useRef<HTMLDivElement>(null)
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null)
   const [animate, setAnimate] = useState(false)
+  const inline = className.split(' ').includes('inline')
+  const index = options.findIndex((o) => o.value === shown)
   useLayoutEffect(() => {
+    if (!inline) return // parts égales : position calculée en CSS, toujours exacte
     const measure = () => {
-      const i = options.findIndex((o) => o.value === shown)
-      const el = box.current?.querySelectorAll<HTMLButtonElement>(':scope > button')[i]
+      const el = box.current?.querySelectorAll<HTMLButtonElement>(':scope > button')[index]
       setThumb(el ? { x: el.offsetLeft, w: el.offsetWidth } : null)
     }
     measure()
     const ro = new ResizeObserver(measure)
-    if (box.current) ro.observe(box.current)
+    if (box.current) {
+      ro.observe(box.current)
+      box.current.querySelectorAll(':scope > button').forEach((b) => ro.observe(b))
+    }
+    document.fonts?.ready.then(measure)
     return () => ro.disconnect()
-  }, [shown, options])
+  }, [index, inline, options.length])
   useEffect(() => {
     const t = requestAnimationFrame(() => setAnimate(true)) // pas d'animation au premier affichage
     return () => cancelAnimationFrame(t)
@@ -103,7 +264,17 @@ export function Segmented<T extends string | number>({ options, value, onPick, d
 
   return (
     <div ref={box} role="group" aria-label={label} className={`seg ${className}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {thumb && <span className={`seg-thumb ${animate ? 'anim' : ''}`} style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} aria-hidden="true" />}
+      {index >= 0 && (inline ? thumb : true) && (
+        <span
+          className={`seg-thumb ${animate ? 'anim' : ''} ${inline ? '' : 'grid'}`}
+          style={
+            inline
+              ? { transform: `translateX(${thumb!.x}px)`, width: thumb!.w }
+              : ({ '--n': options.length, '--i': index } as React.CSSProperties)
+          }
+          aria-hidden="true"
+        />
+      )}
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -208,7 +379,22 @@ export function Hint({ text }: { text: string }) {
   }
   return (
     <>
-      <span ref={ref} className="hint" tabIndex={0} role="img" aria-label={text} onMouseEnter={show} onMouseLeave={() => setPos(null)} onFocus={show} onBlur={() => setPos(null)}>
+      <span
+        ref={ref}
+        className="hint"
+        tabIndex={0}
+        role="img"
+        aria-label={text}
+        onMouseEnter={show}
+        onMouseLeave={() => setPos(null)}
+        onFocus={show}
+        onBlur={() => setPos(null)}
+        // Dans une étiquette, un clic sur « ? » ne doit pas actionner l'option (ex. Modifier).
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
         ?
       </span>
       {pos &&
