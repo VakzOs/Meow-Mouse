@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { diffBackup, parseBackup, type Backup, type Change } from './fusion/backup'
 import type { FeinmannF01, FusionSnapshot } from './fusion/device'
 import { LIMITS, POLLING_TO_BYTE } from './fusion/protocol'
 
@@ -8,7 +9,7 @@ interface Props {
   onChange: (next: FusionSnapshot) => void
 }
 
-type Status = { kind: 'idle' } | { kind: 'busy'; label: string } | { kind: 'ok'; label: string } | { kind: 'error'; message: string }
+type Status = { kind: 'idle' } | { kind: 'busy'; label: string } | { kind: 'ok'; message: string } | { kind: 'error'; message: string }
 
 const POLLINGS = Object.keys(POLLING_TO_BYTE).map(Number).sort((a, b) => a - b)
 const LODS = Array.from({ length: 14 }, (_, i) => (7 + i) / 10)
@@ -32,7 +33,7 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
     try {
       const v = await write()
       onChange(update(snap, v))
-      setStatus({ kind: 'ok', label })
+      setStatus({ kind: 'ok', message: `${label} enregistré et vérifié` })
     } catch (e) {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
     }
@@ -73,7 +74,7 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
 
       <div className="status">
         {status.kind === 'busy' && <span className="muted">Écriture : {status.label}…</span>}
-        {status.kind === 'ok' && <span className="ok">✓ {status.label} enregistré et vérifié</span>}
+        {status.kind === 'ok' && <span className="ok">✓ {status.message}</span>}
         {status.kind === 'error' && <span className="err">✗ {status.message}</span>}
       </div>
 
@@ -218,7 +219,83 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
             ))}
         </select>
       </div>
+
+      <Restore snap={snap} busy={busy} onApply={async (changes) => {
+        let cur = snap
+        for (const [i, c] of changes.entries()) {
+          setStatus({ kind: 'busy', label: `Restauration ${i + 1}/${changes.length} : ${c.label}` })
+          try {
+            await c.apply(mouse, profile)
+          } catch (e) {
+            onChange(cur)
+            setStatus({ kind: 'error', message: `Restauration arrêtée à « ${c.label} » : ${e instanceof Error ? e.message : String(e)}` })
+            return false
+          }
+          cur = c.update(cur)
+        }
+        onChange(cur)
+        setStatus({ kind: 'ok', message: changes.length > 1 ? `${changes.length} réglages restaurés et vérifiés` : `${changes[0].label} restauré et vérifié` })
+        return true
+      }} />
     </section>
+  )
+}
+
+function Restore({ snap, busy, onApply }: { snap: FusionSnapshot; busy: boolean; onApply: (c: Change[]) => Promise<boolean> }) {
+  const [backup, setBackup] = useState<Backup | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const changes = backup ? diffBackup(snap, backup) : []
+
+  const load = async (file: File | undefined) => {
+    setBackup(null)
+    setError(null)
+    if (!file) return
+    try {
+      setBackup(parseBackup(await file.text()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <div className="field restore">
+      <label>Restaurer</label>
+      <div>
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => { load(e.target.files?.[0]); e.target.value = '' }} />
+        {error && <p className="err small">{error}</p>}
+        {backup && (
+          <div className="diff">
+            <p className="muted small">
+              Sauvegarde du {new Date(backup.date).toLocaleString('fr-FR')} (profil {backup.profile}).
+              {backup.profile !== snap.activeProfile && ` Elle sera appliquée au profil actif (${snap.activeProfile}).`}
+            </p>
+            {changes.length === 0 ? (
+              <p className="ok small">Identique aux réglages actuels : rien à faire.</p>
+            ) : (
+              <>
+                <table>
+                  <tbody>
+                    {changes.map((c) => (
+                      <tr key={c.label}>
+                        <td className="muted">{c.label}</td>
+                        <td className="muted">{c.from}</td>
+                        <td>→ {c.to}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="actions">
+                  <button disabled={busy} onClick={async () => { if (await onApply(changes)) setBackup(null) }}>
+                    Appliquer {changes.length} changement{changes.length > 1 ? 's' : ''}
+                  </button>
+                  <button className="secondary" disabled={busy} onClick={() => setBackup(null)}>Annuler</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
