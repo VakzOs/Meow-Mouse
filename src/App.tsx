@@ -301,6 +301,7 @@ export default function App() {
     setBatteryAt(Date.now())
     let stopped = false
     let running = false
+    let offCharge = 0 // lectures « pas en charge » d'affilée
     const tick = async () => {
       // L'application de bureau relit aussi fenêtre cachée (alerte batterie).
       if (running || (document.hidden && !desktop)) return
@@ -310,7 +311,9 @@ export default function App() {
         if (stopped) return
         setFusion((f) => (f && f.mouse === fusionMouse ? { ...f, snap: { ...f.snap, battery } } : f))
         setBatteryAt(Date.now())
-        setCharge((c) => (battery?.charging && battery.level >= 0 ? addReading(c, Date.now(), battery.level) : c.length ? [] : c))
+        // Une lecture « pas en charge » isolée ne remet pas l'estimation à zéro : il en faut 10 d'affilée.
+        offCharge = battery?.charging ? 0 : offCharge + 1
+        setCharge((c) => (battery?.charging && battery.level >= 0 ? addReading(c, Date.now(), battery.level) : offCharge >= 10 && c.length ? [] : c))
       } catch {
         // souris en veille : on réessaiera au prochain tour
       } finally {
@@ -730,7 +733,10 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseV
             )}
             {bat.charging && bat.level < 100 && (() => {
               const eta = chargeEta(charge, bat.level)
-              return eta === null ? ' · estimation en cours…' : ` · 100 % dans ~${formatEta(eta)}`
+              if (eta !== null) return ` · 100 % dans ~${formatEta(eta)}`
+              // Il faut voir passer un pourcentage entier : on dit où on en est.
+              const seen = charge.length
+              return seen <= 1 ? ' · estimation au prochain %…' : ' · estimation au % suivant…'
             })()}
             {/* Lecture chaque seconde : l'âge n'est utile que si la souris ne répond plus (veille). */}
             {snap && batteryAt && now - batteryAt > 5000 && ` · lu il y a ${Math.round((now - batteryAt) / 1000)} s`}
