@@ -40,6 +40,7 @@ describe('encodage des macros', () => {
   it('refuse une touche jamais relâchée, une macro vide, une attente invalide', () => {
     expect(() => encodeMacro([{ kind: 'down', key: 4 }])).toThrow('jamais relâchées')
     expect(() => encodeMacro([])).toThrow('vide')
+    expect(() => encodeMacro([{ kind: 'delay', ms: 100 }])).toThrow('sans touche')
     expect(() => encodeMacro([{ kind: 'up', key: 4 }])).toThrow(MacroError)
     expect(() => encodeMacro([...keyStroke(4, 10, 10), { kind: 'delay', ms: 0 }])).toThrow('attente')
     expect(() => encodeMacro([{ kind: 'down', key: 0xee }, { kind: 'up', key: 0xee }])).toThrow('non gérée')
