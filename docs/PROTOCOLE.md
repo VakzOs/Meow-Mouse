@@ -1,4 +1,9 @@
-# Protocole HID des souris Pulsar (Feinmann F01)
+# Protocole « Bibimbap » des souris Pulsar (report ID 8)
+
+> ⚠️ Ce protocole n'est **pas** celui du dongle Feinmann 8K `3710:5404`
+> (la F01 vendue avec le dongle 8K), qui parle le protocole Fusion : voir
+> [`PROTOCOLE-FUSION.md`](PROTOCOLE-FUSION.md). Il concerne les souris gérées
+> par le pilote web Bibimbap, dont une F01 de MID 101 (autre révision).
 
 Reconstitué en lisant le pilote web officiel **Bibimbap**
 (`https://bbb.pulsar.gg/cMouse/`, version 1.3.12, septembre 2026), dans un but

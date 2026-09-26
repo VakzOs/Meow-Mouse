@@ -1,0 +1,127 @@
+import { FEINMANN_F01_MID } from './protocol/constants'
+import type { MouseConfig, Setting } from './protocol/decode'
+import type { Battery, DeviceInfo } from './protocol/device'
+import type { FusionSnapshot } from './fusion/device'
+
+/** Vue commune aux deux protocoles, pour l'interface. */
+export interface MouseView {
+  protocol: 'fusion' | 'bibimbap'
+  demo: boolean
+  productName: string
+  productId: number
+  identity: Row[]
+  battery: { level: number; charging: boolean; voltageMv?: number } | null
+  sensor: Row[]
+  power: Row[]
+  dpi: { stages: { x: number; y: number; color: string | null }[]; active: number | null; count: number }
+  buttons: { label: string; binding: string; raw: string }[]
+  warnings: string[]
+  /** Données brutes pour le diagnostic. */
+  raw: unknown
+}
+
+export interface Row {
+  label: string
+  value: string
+  muted?: boolean
+}
+
+const onOff = (v: boolean) => (v ? 'Activé' : 'Désactivé')
+const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
+
+export function fromFusion(s: FusionSnapshot, productName: string, productId: number, demo: boolean): MouseView {
+  const num = (v: number, unit: string) => (v < 0 ? { value: '—', muted: true } : { value: `${v}${unit}` })
+  return {
+    protocol: 'fusion',
+    demo,
+    productName,
+    productId,
+    identity: [
+      { label: 'Modèle', value: 'Feinmann F01' },
+      { label: 'Via', value: productName },
+      { label: 'Protocole', value: 'Fusion (dongle 8K)' },
+      { label: 'Profil actif', value: `${s.activeProfile} / 6` },
+    ],
+    battery: s.battery.level >= 0 ? { level: s.battery.level, charging: s.battery.charging } : null,
+    sensor: [
+      { label: 'Polling', value: s.pollingHz ? `${s.pollingHz} Hz` : '—' },
+      { label: 'LOD', ...num(s.lodMm, ' mm') },
+      { label: 'Motion Sync', value: onOff(s.motionSync) },
+      { label: 'Angle snapping', value: onOff(s.angleSnap) },
+      { label: 'Ripple control', value: onOff(s.ripple) },
+    ],
+    power: [
+      { label: 'Debounce', ...num(s.debounceMs, ' ms') },
+      { label: 'Veille après', ...(s.powerSavingSeconds < 0 ? { value: '—', muted: true } : { value: formatSeconds(s.powerSavingSeconds) }) },
+      { label: 'Mode économie sous', ...num(s.lowPowerThreshold, ' %') },
+      { label: 'LED', value: s.led.effect },
+      { label: 'Luminosité LED', ...num(s.led.brightness, ' / 255') },
+    ],
+    dpi: { stages: s.dpi.stages, active: s.dpi.active ? s.dpi.active - 1 : null, count: s.dpi.count },
+    buttons: s.buttons.map((b) => ({ label: b.label, binding: b.binding, raw: b.raw.join(':') })),
+    warnings: s.errors.map((e) => `Non lu — ${e}`),
+    raw: s,
+  }
+}
+
+function formatSeconds(sec: number): string {
+  if (sec < 60) return `${sec} s`
+  const m = Math.floor(sec / 60)
+  const r = sec % 60
+  return r ? `${m} min ${r} s` : `${m} min`
+}
+
+export interface BibimbapData {
+  info: DeviceInfo
+  firmware: string
+  dongle: string | null
+  profile: number | null
+  battery: Battery | null
+  config: MouseConfig
+  flashHex: { settings: string; dpi3955: string }
+}
+
+export function fromBibimbap(d: BibimbapData, productName: string, productId: number, demo: boolean): MouseView {
+  const c = d.config
+  const set = (s: Setting, f: (v: number) => string = String): Pick<Row, 'value' | 'muted'> =>
+    s.valid ? { value: f(s.value) } : { value: 'non défini', muted: true }
+  const warnings: string[] = []
+  if (d.info.mid !== FEINMANN_F01_MID)
+    warnings.push(`Modèle MID ${d.info.mid} : ce n'est pas une F01 (MID ${FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.`)
+  const stageCount = c.maxDpiStage.valid ? c.maxDpiStage.value : 8
+  return {
+    protocol: 'bibimbap',
+    demo,
+    productName,
+    productId,
+    identity: [
+      { label: 'Modèle', value: d.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : `MID ${d.info.mid}` },
+      { label: 'Via', value: productName },
+      { label: 'Connexion', value: d.info.connectionLabel },
+      { label: 'Firmware souris', value: d.firmware },
+      ...(d.dongle ? [{ label: 'Firmware dongle', value: d.dongle }] : []),
+      { label: 'Profil actif', value: d.profile === null ? '—' : String(d.profile) },
+    ],
+    battery: d.battery,
+    sensor: [
+      { label: 'Polling', value: c.reportRate ? `${c.reportRate} Hz` : '—' },
+      { label: 'LOD', ...set(c.lod, (v) => `${v} mm`) },
+      { label: 'Motion Sync', ...set(c.motionSync, (v) => onOff(!!v)) },
+      { label: 'Angle snapping', ...set(c.angleSnapping, (v) => onOff(!!v)) },
+      { label: 'Ripple control', ...set(c.ripple, (v) => onOff(!!v)) },
+    ],
+    power: [
+      { label: 'Debounce', ...set(c.debounce, (v) => `${v} ms`) },
+      { label: 'Veille', ...set(c.sleepTime, (v) => `valeur ${v}`) },
+      { label: 'Économie batterie', ...set(c.powerSaveBattery, (v) => `sous ${v} %`) },
+    ],
+    dpi: {
+      stages: c.dpis.slice(0, stageCount).map((s) => ({ x: s.x, y: s.y, color: s.color })),
+      active: c.currentDpi.valid ? c.currentDpi.value : null,
+      count: stageCount,
+    },
+    buttons: c.keys.map((k) => ({ label: `Bouton ${k.index + 1}`, binding: k.label, raw: `${k.type}:${hex4(k.value)}` })),
+    warnings,
+    raw: d,
+  }
+}

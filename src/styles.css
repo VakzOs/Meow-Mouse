@@ -138,3 +138,6 @@ td:last-child { text-align: right; }
 .log .error { color: var(--error); }
 
 footer { text-align: center; margin-top: 8px; }
+
+dl .row { display: contents; }
+a { color: var(--accent); }

@@ -1,31 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
-import { Addr, FEINMANN_F01_MID } from './protocol/constants'
-import { decodeConfig, type MouseConfig, type Setting } from './protocol/decode'
-import {
-  PulsarMouse,
-  REQUEST_FILTERS,
-  hasConfigChannel,
-  type Battery,
-  type DeviceInfo,
-  type HidLike,
-  type LogDirection,
-} from './protocol/device'
+import { FeinmannF01, hasFusionChannel, type FeatureHidLike } from './fusion/device'
+import { MockFeinmannDongle } from './fusion/mock'
+import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID } from './fusion/protocol'
+import { fromBibimbap, fromFusion, type MouseView, type Row } from './model'
+import { Addr, VENDOR_IDS } from './protocol/constants'
+import { decodeConfig } from './protocol/decode'
+import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
-import { MockF01 } from './protocol/mock'
-
-interface Snapshot {
-  productName: string
-  productId: number
-  info: DeviceInfo
-  online: boolean
-  firmware: string
-  dongle: string | null
-  profile: number | null
-  battery: Battery | null
-  flash: Uint8Array
-  config: MouseConfig
-  demo: boolean
-}
 
 interface LogLine {
   t: number
@@ -35,58 +16,58 @@ interface LogLine {
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
-function SettingValue({ s, format }: { s: Setting; format?: (v: number) => string }) {
-  if (!s.valid) return <span className="muted">non défini ({s.value})</span>
-  return <>{format ? format(s.value) : s.value}</>
+const FILTERS: HIDDeviceFilter[] = [
+  ...FUSION_PRODUCT_IDS.map((productId) => ({ vendorId: FUSION_VENDOR_ID, productId })),
+  ...VENDOR_IDS.map((vendorId) => ({ vendorId })),
+]
+
+function describeCollections(d: HIDDevice): string {
+  return JSON.stringify(
+    d.collections.map((c) => ({
+      page: '0x' + (c.usagePage ?? 0).toString(16),
+      usage: c.usage,
+      in: c.inputReports?.map((r) => r.reportId),
+      out: c.outputReports?.map((r) => r.reportId),
+      feature: c.featureReports?.map((r) => r.reportId),
+    })),
+  )
+}
+
+function Rows({ rows }: { rows: Row[] }) {
+  return (
+    <dl>
+      {rows.map((r) => (
+        <div key={r.label} className="row">
+          <dt>{r.label}</dt>
+          <dd className={r.muted ? 'muted' : ''}>{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 export default function App() {
-  const [snap, setSnap] = useState<Snapshot | null>(null)
+  const [view, setView] = useState<MouseView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [log, setLog] = useState<LogLine[]>([])
   const [showLog, setShowLog] = useState(false)
-  const mouseRef = useRef<PulsarMouse | null>(null)
   const logRef = useRef<LogLine[]>([])
+  const closeRef = useRef<(() => Promise<void>) | null>(null)
 
   const addLog = useCallback((dir: LogDirection, msg: string) => {
     logRef.current = [...logRef.current.slice(-1999), { t: performance.now(), dir, msg }]
     setLog(logRef.current)
   }, [])
 
-  const readAll = useCallback(
-    async (device: HidLike, demo: boolean) => {
+  const run = useCallback(
+    async (task: () => Promise<MouseView>) => {
       setBusy(true)
       setError(null)
       try {
-        await mouseRef.current?.close()
-        const mouse = new PulsarMouse(device, addLog)
-        mouseRef.current = mouse
-        await mouse.open()
-        addLog('info', `ouvert : ${device.productName} (VID ${hex4(device.vendorId)} PID ${hex4(device.productId)})`)
-        const info = await mouse.handshake()
-        addLog('info', `poignée de main : MID ${info.mid}, CID ${info.cid}, ${info.connectionLabel}`)
-        const online = await mouse.setOnline(1)
-        if (!online) throw new Error('Le dongle répond mais la souris est éteinte ou hors de portée.')
-        const flash = await mouse.readConfigImage()
-        const battery = await mouse.battery().catch(() => null)
-        const firmware = await mouse.firmwareVersion()
-        const dongle = info.wired ? null : await mouse.dongleVersion()
-        const profile = await mouse.currentProfile()
-        await mouse.setOnline(0)
-        setSnap({
-          productName: device.productName,
-          productId: device.productId,
-          info,
-          online,
-          firmware,
-          dongle,
-          profile,
-          battery,
-          flash,
-          config: decodeConfig(flash),
-          demo,
-        })
+        await closeRef.current?.()
+        closeRef.current = null
+        setView(await task())
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
         addLog('error', msg)
@@ -98,38 +79,68 @@ export default function App() {
     [addLog],
   )
 
+  const readFusion = (device: FeatureHidLike, demo: boolean) =>
+    run(async () => {
+      const mouse = new FeinmannF01(device, addLog)
+      await mouse.open()
+      closeRef.current = () => mouse.close()
+      addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Fusion`)
+      const snap = await mouse.readAll()
+      return fromFusion(snap, device.productName, device.productId, demo)
+    })
+
+  const readBibimbap = (device: HidLike, demo: boolean) =>
+    run(async () => {
+      const mouse = new PulsarMouse(device, addLog)
+      await mouse.open()
+      closeRef.current = () => mouse.close()
+      addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Bibimbap`)
+      const info = await mouse.handshake()
+      addLog('info', `poignée de main : MID ${info.mid}, CID ${info.cid}, ${info.connectionLabel}`)
+      if (!(await mouse.setOnline(1))) throw new Error('Le dongle répond mais la souris est éteinte ou hors de portée.')
+      const flash = await mouse.readConfigImage()
+      const battery = await mouse.battery().catch(() => null)
+      const firmware = await mouse.firmwareVersion()
+      const dongle = info.wired ? null : await mouse.dongleVersion()
+      const profile = await mouse.currentProfile()
+      await mouse.setOnline(0)
+      return fromBibimbap(
+        {
+          info, firmware, dongle, profile, battery,
+          config: decodeConfig(flash),
+          flashHex: {
+            settings: toHex(flash.subarray(0, 256)),
+            dpi3955: toHex(flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 48)),
+          },
+        },
+        device.productName, device.productId, demo,
+      )
+    })
+
   const connect = async () => {
+    let devices: HIDDevice[]
     try {
-      const devices = await navigator.hid.requestDevice({ filters: REQUEST_FILTERS })
-      const device = devices.find(hasConfigChannel)
-      if (!device) {
-        if (devices.length) setError("Appareil choisi, mais pas de canal de configuration (report ID 8). Envoie-moi le journal.")
-        devices.forEach((d) =>
-          addLog('info', `${d.productName} ${hex4(d.productId)} : ${JSON.stringify(d.collections.map((c) => ({ page: c.usagePage, usage: c.usage, in: c.inputReports?.map((r) => r.reportId), out: c.outputReports?.map((r) => r.reportId) })))}`),
-        )
-        return
-      }
-      await readAll(device, false)
+      devices = await navigator.hid.requestDevice({ filters: FILTERS })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+      return
     }
+    if (!devices.length) return
+    devices.forEach((d) => addLog('info', `${d.productName} ${hex4(d.productId)} : ${describeCollections(d)}`))
+    const fusion = devices.find(hasFusionChannel)
+    if (fusion) return readFusion(fusion, false)
+    const bibimbap = devices.find(hasConfigChannel)
+    if (bibimbap) return readBibimbap(bibimbap, false)
+    setError("Aucun canal de configuration reconnu sur cet appareil. Ouvre le journal HID et envoie-le-moi.")
+    setShowLog(true)
   }
 
   const exportDiagnostic = () => {
-    if (!snap) return
     const dump = {
-      app: 'pulsar-vak 0.1.0',
+      app: 'pulsar-vak 0.2.0',
       date: new Date().toISOString(),
       userAgent: navigator.userAgent,
-      device: { productName: snap.productName, productId: hex4(snap.productId) },
-      info: snap.info,
-      firmware: snap.firmware,
-      dongle: snap.dongle,
-      profile: snap.profile,
-      battery: snap.battery,
-      flash_0_255: toHex(snap.flash.subarray(0, 256)),
-      flash_dpi3955: toHex(snap.flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 48)),
-      decoded: snap.config,
+      view,
       log: logRef.current.map((l) => `${l.t.toFixed(0).padStart(7)} ${l.dir.padEnd(5)} ${l.msg}`),
     }
     const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' })
@@ -141,7 +152,6 @@ export default function App() {
   }
 
   const supported = 'hid' in navigator
-  const c = snap?.config
 
   return (
     <div className="app">
@@ -161,62 +171,49 @@ export default function App() {
 
       <div className="actions">
         <button onClick={connect} disabled={!supported || busy}>
-          {busy ? 'Lecture…' : snap && !snap.demo ? 'Relire la souris' : 'Connecter la souris'}
+          {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
         </button>
-        <button className="secondary" onClick={() => readAll(new MockF01(), true)} disabled={busy}>
+        <button className="secondary" onClick={() => readFusion(new MockFeinmannDongle(), true)} disabled={busy}>
           Mode démo
         </button>
-        {snap && (
+        {(view || log.length > 0) && (
           <button className="secondary" onClick={exportDiagnostic}>
             Exporter le diagnostic
           </button>
         )}
       </div>
 
+      {busy && <p className="muted small">La souris répond par radio : la lecture complète prend quelques secondes.</p>}
       {error && <div className="card error">{error}</div>}
 
-      {snap && c && (
+      {view && (
         <>
-          {snap.demo && <div className="card warn">Mode démo : données simulées, aucune souris n'est lue.</div>}
-          {snap.info.mid !== FEINMANN_F01_MID && (
+          {view.demo && <div className="card warn">Mode démo : données simulées, aucune souris n'est lue.</div>}
+          {view.warnings.length > 0 && (
             <div className="card warn">
-              Modèle MID {snap.info.mid} : ce n'est pas une F01 (MID {FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.
+              {view.warnings.map((w) => (
+                <div key={w}>{w}</div>
+              ))}
             </div>
           )}
 
           <section className="grid">
             <div className="card">
               <h2>Appareil</h2>
-              <dl>
-                <dt>Modèle</dt>
-                <dd>{snap.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : `MID ${snap.info.mid}`}</dd>
-                <dt>Via</dt>
-                <dd>{snap.productName}</dd>
-                <dt>Connexion</dt>
-                <dd>{snap.info.connectionLabel}</dd>
-                <dt>Firmware souris</dt>
-                <dd>{snap.firmware}</dd>
-                {snap.dongle && (
-                  <>
-                    <dt>Firmware dongle</dt>
-                    <dd>{snap.dongle}</dd>
-                  </>
-                )}
-                <dt>Profil actif</dt>
-                <dd>{snap.profile ?? '—'}</dd>
-              </dl>
+              <Rows rows={view.identity} />
             </div>
 
             <div className="card">
               <h2>Batterie</h2>
-              {snap.battery ? (
+              {view.battery ? (
                 <>
-                  <div className="big">{snap.battery.level} %</div>
+                  <div className="big">{view.battery.level} %</div>
                   <div className="bar">
-                    <div style={{ width: `${Math.min(100, snap.battery.level)}%` }} />
+                    <div style={{ width: `${Math.min(100, view.battery.level)}%` }} />
                   </div>
                   <p className="muted">
-                    {(snap.battery.voltageMv / 1000).toFixed(2)} V{snap.battery.charging ? ' · en charge' : ''}
+                    {view.battery.voltageMv ? `${(view.battery.voltageMv / 1000).toFixed(2)} V · ` : ''}
+                    {view.battery.charging ? 'en charge' : 'sur batterie'}
                   </p>
                 </>
               ) : (
@@ -226,36 +223,12 @@ export default function App() {
 
             <div className="card">
               <h2>Capteur</h2>
-              <dl>
-                <dt>Polling</dt>
-                <dd>{c.reportRate ? `${c.reportRate} Hz` : '—'}</dd>
-                <dt>LOD</dt>
-                <dd><SettingValue s={c.lod} format={(v) => (v === 1 ? '1 mm' : v === 2 ? '2 mm' : `${v}`)} /></dd>
-                <dt>Motion Sync</dt>
-                <dd><SettingValue s={c.motionSync} format={(v) => (v ? 'Activé' : 'Désactivé')} /></dd>
-                <dt>Angle snapping</dt>
-                <dd><SettingValue s={c.angleSnapping} format={(v) => (v ? 'Activé' : 'Désactivé')} /></dd>
-                <dt>Ripple control</dt>
-                <dd><SettingValue s={c.ripple} format={(v) => (v ? 'Activé' : 'Désactivé')} /></dd>
-                <dt>Mode capteur</dt>
-                <dd><SettingValue s={c.sensorMode} /></dd>
-                <dt>Réglage d'angle</dt>
-                <dd>{c.angleTune.valid ? `${c.angleTune.degrees}°` : <span className="muted">non supporté</span>}</dd>
-              </dl>
+              <Rows rows={view.sensor} />
             </div>
 
             <div className="card">
-              <h2>Boutons et énergie</h2>
-              <dl>
-                <dt>Debounce</dt>
-                <dd><SettingValue s={c.debounce} format={(v) => `${v} ms`} /></dd>
-                <dt>Veille</dt>
-                <dd><SettingValue s={c.sleepTime} format={(v) => `valeur ${v}`} /></dd>
-                <dt>Économie batterie</dt>
-                <dd>{c.powerSaveBattery.valid ? `sous ${c.powerSaveBattery.value} %` : <span className="muted">non supporté</span>}</dd>
-                <dt>Ventilateur</dt>
-                <dd><SettingValue s={c.fanMode} /></dd>
-              </dl>
+              <h2>Boutons, énergie et LED</h2>
+              <Rows rows={view.power} />
             </div>
           </section>
 
@@ -263,21 +236,17 @@ export default function App() {
             <h2>
               Paliers DPI{' '}
               <span className="muted small">
-                (<SettingValue s={c.maxDpiStage} /> actifs, palier courant n° <SettingValue s={c.currentDpi} format={(v) => String(v + 1)} />)
+                ({view.dpi.count} actifs{view.dpi.active !== null ? `, palier courant n° ${view.dpi.active + 1}` : ''})
               </span>
             </h2>
             <div className="dpis">
-              {c.dpis.map((d, i) => {
-                const enabled = !c.maxDpiStage.valid || i < c.maxDpiStage.value
-                const current = c.currentDpi.valid && i === c.currentDpi.value
-                return (
-                  <div key={i} className={`dpi ${current ? 'current' : ''} ${enabled ? '' : 'disabled'}`}>
-                    <span className="dot" style={{ background: d.color }} />
-                    <span className="value">{d.valid ? (d.x === d.y ? d.x : `${d.x} × ${d.y}`) : '—'}</span>
-                    <span className="muted small">n° {i + 1}</span>
-                  </div>
-                )
-              })}
+              {view.dpi.stages.map((d, i) => (
+                <div key={i} className={`dpi ${i === view.dpi.active ? 'current' : ''}`}>
+                  <span className="dot" style={{ background: d.color ?? 'transparent' }} />
+                  <span className="value">{d.x === d.y ? d.x : `${d.x} × ${d.y}`}</span>
+                  <span className="muted small">n° {i + 1}</span>
+                </div>
+              ))}
             </div>
           </section>
 
@@ -285,13 +254,11 @@ export default function App() {
             <h2>Affectation des boutons</h2>
             <table>
               <tbody>
-                {c.keys.map((k) => (
-                  <tr key={k.index}>
-                    <td className="muted">Bouton {k.index + 1}</td>
-                    <td>{k.label}</td>
-                    <td className="mono muted">
-                      {k.type}:{hex4(k.value)}
-                    </td>
+                {view.buttons.map((b) => (
+                  <tr key={b.label}>
+                    <td className="muted">{b.label}</td>
+                    <td>{b.binding}</td>
+                    <td className="mono muted">{b.raw}</td>
                   </tr>
                 ))}
               </tbody>
@@ -317,7 +284,8 @@ export default function App() {
       </section>
 
       <footer className="muted small">
-        Projet personnel, non affilié à Pulsar Gaming Gears. Cette version ne fait que lire la souris.
+        Projet personnel, non affilié à Pulsar Gaming Gears. Protocole Fusion repris de{' '}
+        <a href="https://github.com/packerlschupfer/pulsar-mouse-linux">pulsar-mouse-linux</a> (MIT).
       </footer>
     </div>
   )
