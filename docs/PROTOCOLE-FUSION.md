@@ -83,5 +83,9 @@ Chaque `sendFeatureReport` est suivi de `receiveFeatureReport` :
 
 ## Implémentation
 
-`src/fusion/` : `protocol.ts` (trames, décodage), `device.ts` (pilote en
-lecture seule), `mock.ts` (dongle simulé), `fusion.test.ts`.
+`src/fusion/` : `protocol.ts` (trames, décodage), `device.ts` (pilote :
+lectures, écritures validées puis relues), `mock.ts` (dongle simulé),
+`fusion.test.ts` (dont des réponses réelles enregistrées sur une F01).
+
+Vérifié sur une vraie F01 (2026-09-26) : toutes les lectures ci-dessus
+répondent. Chrome renvoie les rapports feature **sans** report ID en tête.

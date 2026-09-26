@@ -70,8 +70,40 @@ export class MockFeinmannDongle implements FeatureHidLike {
     return new DataView(r.buffer.slice(0))
   }
 
+  /** Écritures reçues (catégorie, registre, sous-registre, profil, données). */
+  readonly writes: Uint8Array[] = []
+
+  private applyWrite(q: Uint8Array) {
+    const s = this.state
+    this.writes.push(q)
+    const key = `${q[1]}:${q[2]}:${q[3]}`
+    const d = q.subarray(7)
+    switch (key) {
+      case '1:9:2': s.polling = d[0]; break
+      case '4:3:3': s.debounce = d[0]; break
+      case '7:5:2': s.motionSync = d[0]; break
+      case '7:4:2': s.angle = d[0]; break
+      case '7:3:2': s.ripple = d[0]; break
+      case '8:8:2': s.lowPower = d[0]; break
+      case '8:5:3': s.powerSaving = d[0] | (d[1] << 8); break
+      case '7:2:3': s.lod = d[1]; break
+      case '5:1:2': s.activeStage = d[0]; break
+      case '5:4:33': {
+        s.activeStage = d[0]
+        s.dpis = Array.from({ length: d[1] }, (_, i) => d[2 + 5 * i + 1] | (d[2 + 5 * i + 2] << 8))
+        break
+      }
+    }
+  }
+
   private answer(q: Uint8Array): Uint8Array {
     const s = this.state
+    if (!(q[2] & 0x80)) {
+      this.applyWrite(q)
+      const ack = q.slice()
+      ack[0] = 0x02
+      return ack
+    }
     const r = q.slice()
     r[0] = 0x01
     const key = `${q[1]}:${q[2] & 0x7f}:${q[3]}`
@@ -95,6 +127,7 @@ export class MockFeinmannDongle implements FeatureHidLike {
         break
       }
       case '5:5:5': put(8, ...s.colors[q[7] - 1]); break
+      case '5:1:2': put(7, s.activeStage); break
       case '3:3:3': put(8, s.brightness); break
       case '3:4:15': put(8, s.effect); put(11, s.speedRaw); break
       case '4:1:6': put(8, ...(s.buttons[q[7]] ?? [0, 0, 0])); break

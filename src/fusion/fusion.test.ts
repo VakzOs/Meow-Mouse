@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FeinmannF01, FusionTimeoutError, hasFusionChannel } from './device'
+import { FeinmannF01, FusionTimeoutError, WriteVerifyError, hasFusionChannel } from './device'
 import { MockFeinmannDongle } from './mock'
-import { buildReadFrame, describeBinding, fusionChecksum, normalizeFeatureReply, replyMatches } from './protocol'
+import { buildReadFrame, buildWriteFrame, describeBinding, fusionChecksum, normalizeFeatureReply, replyMatches } from './protocol'
 
 function fastMouse(dev = new MockFeinmannDongle()) {
   const m = new FeinmannF01(dev)
@@ -120,5 +120,122 @@ describe('FeinmannF01 (dongle simulé)', () => {
     const { m } = fastMouse(dev)
     m.timeoutMs = 20
     await expect(m.readAll()).rejects.toThrow(FusionTimeoutError)
+  })
+})
+
+/** Réponses réelles du dongle d'Eric (diagnostic du 2026-09-26), 24 premiers octets. */
+const REAL = {
+  dpi: '01 05 84 21 00 00 01 03 06 01 90 01 90 01 02 20 03 20 03 03 b0 04 b0 04',
+  color1: '01 05 85 05 00 00 01 01 0a 0a dc 00 00 00 00 20 03 20 03 03 b0 04 b0 04',
+  battery: '01 08 81 01 00 00 4a 00 00 00 00 00 00 00 00 20 03 20 03 03 b0 04 b0 04',
+  debounce: '01 04 83 03 00 00 00 03 03 00 00 00 00 00 00 00 00 00 00 00 00 00 b0 04',
+  lod: '01 07 82 03 00 00 01 02 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 b0 04',
+  sleep: '01 08 85 03 00 00 00 84 03 00 00 00 00 00 00 00 00 00 00 00 00 00 b0 04',
+  button: '01 04 81 06 00 00 01 0b 09 03 00 00 00 00 00 20 03 20 03 03 b0 04 b0 04',
+}
+
+/** Dongle qui rejoue une réponse enregistrée, complétée à 64 octets. */
+function replay(hex: string): FeinmannF01 {
+  const bytes = new Uint8Array(64)
+  bytes.set(hex.split(' ').map((h) => parseInt(h, 16)))
+  const dev = new MockFeinmannDongle()
+  dev.receiveFeatureReport = async () => new DataView(bytes.buffer.slice(0))
+  dev.sendFeatureReport = async () => {}
+  return fastMouse(dev).m
+}
+
+describe('réponses réelles de la F01', () => {
+  it('décode les paliers DPI', async () => {
+    const r = await replay(REAL.dpi).dpiStages(1)
+    expect(r.active).toBe(3)
+    expect(r.count).toBe(6)
+    // La trace ne contient que les 3 premiers paliers (24 octets)
+    expect(r.stages.slice(0, 3).map((s) => s.x)).toEqual([400, 800, 1200])
+  })
+  it('décode la couleur du palier 1', async () => {
+    expect(await replay(REAL.color1).stageColor(1, 1)).toBe('#0a0adc')
+  })
+  it('décode batterie, debounce, LOD, veille, bouton DPI', async () => {
+    expect(await replay(REAL.battery).batteryLevel()).toBe(74)
+    expect(await replay(REAL.debounce).debounceMs()).toBe(3)
+    expect(await replay(REAL.lod).lodMm(1)).toBe(1)
+    expect(await replay(REAL.sleep).powerSavingSeconds()).toBe(900)
+    expect(describeBinding(...(await replay(REAL.button).button(0x0b, 1)))).toBe('DPI en boucle')
+  })
+})
+
+describe('écritures', () => {
+  function writable() {
+    const { m, dev } = fastMouse()
+    m.writeSettleMs = 0
+    m.verifyDelayMs = 0
+    m.writesEnabled = true
+    return { m, dev }
+  }
+
+  it('refuse toute écriture tant que ce n’est pas autorisé', async () => {
+    const { m, dev } = fastMouse()
+    await expect(m.setPolling(4000)).rejects.toThrow('Écritures désactivées')
+    expect(dev.writes).toHaveLength(0)
+  })
+
+  it('trame d’écriture : registre sans bit 7, checksum LE16', () => {
+    const f = buildWriteFrame({ cat: 0x01, reg: 0x09, sub: 0x02, profile: 0, payload: [0x40] })
+    expect(Array.from(f.subarray(0, 8))).toEqual([0, 1, 9, 2, 0, 0, 0, 0x40])
+    expect(f[62] | (f[63] << 8)).toBe(1 + 9 + 2 + 0x40)
+    expect(() => buildWriteFrame({ cat: 1, reg: 0x89, sub: 2, profile: 0, payload: [] })).toThrow()
+  })
+
+  it('écrit puis vérifie chaque réglage', async () => {
+    const { m, dev } = writable()
+    expect(await m.setPolling(4000)).toBe(4000)
+    expect(dev.state.polling).toBe(0x20)
+    expect(await m.setDebounce(5)).toBe(5)
+    expect(await m.setMotionSync(true)).toBe(true)
+    expect(await m.setAngleSnap(true)).toBe(true)
+    expect(await m.setRipple(true)).toBe(true)
+    expect(await m.setPowerSaving(600)).toBe(600)
+    expect(await m.setLowPowerThreshold(20)).toBe(20)
+    expect(await m.setLod(0.7, 1)).toBe(0.7)
+    expect(dev.state.lod).toBe(7)
+    expect(await m.setActiveStage(4, 1)).toBe(4)
+  })
+
+  it('écrit les paliers DPI au format Fusion', async () => {
+    const { m, dev } = writable()
+    await m.setDpiStages([400, 1600, 32000], 2, 1)
+    const w = dev.writes.at(-1)!
+    expect(Array.from(w.subarray(1, 4))).toEqual([0x05, 0x04, 0x21])
+    expect(Array.from(w.subarray(7, 7 + 2 + 15))).toEqual([
+      2, 3,
+      1, 0x90, 0x01, 0x90, 0x01,
+      2, 0x40, 0x06, 0x40, 0x06,
+      3, 0x00, 0x7d, 0x00, 0x7d,
+    ])
+    expect(dev.state.dpis).toEqual([400, 1600, 32000])
+  })
+
+  it('valide les valeurs avant d’envoyer quoi que ce soit', async () => {
+    const { m, dev } = writable()
+    await expect(m.setPolling(3000)).rejects.toThrow(RangeError)
+    await expect(m.setDebounce(16)).rejects.toThrow(RangeError)
+    await expect(m.setLod(2.5, 1)).rejects.toThrow(RangeError)
+    await expect(m.setDpiStages([40], 1, 1)).rejects.toThrow(RangeError)
+    await expect(m.setDpiStages([32010], 1, 1)).rejects.toThrow(RangeError)
+    await expect(m.setDpiStages([805], 1, 1)).rejects.toThrow('multiple de 10')
+    await expect(m.setDpiStages([400, 800], 3, 1)).rejects.toThrow(RangeError)
+    await expect(m.setDpiStages(new Array(7).fill(800), 1, 1)).rejects.toThrow(RangeError)
+    await expect(m.setPowerSaving(10)).rejects.toThrow(RangeError)
+    expect(dev.writes).toHaveLength(0)
+  })
+
+  it('signale une écriture non prise en compte', async () => {
+    const { m, dev } = writable()
+    dev.sendFeatureReport = (async (id: number, data: BufferSource) => {
+      const q = new Uint8Array(data as ArrayBuffer)
+      if (!(q[2] & 0x80)) q[7] = 0x08 // la souris « ignore » l'écriture
+      return MockFeinmannDongle.prototype.sendFeatureReport.call(dev, id, q)
+    }) as typeof dev.sendFeatureReport
+    await expect(m.setPolling(4000)).rejects.toThrow(WriteVerifyError)
   })
 })

@@ -5,12 +5,16 @@ import {
   FUSION_REPORT_ID,
   FUSION_USAGE_PAGE,
   LED_EFFECTS,
+  LIMITS,
   POLLING_FROM_BYTE,
+  POLLING_TO_BYTE,
   buildReadFrame,
+  buildWriteFrame,
   describeBinding,
   le16,
   normalizeFeatureReply,
   replyMatches,
+  type FusionCommand,
   type FusionQuery,
 } from './protocol'
 
@@ -37,6 +41,9 @@ export function hasFusionChannel(device: Pick<FeatureHidLike, 'collections'>): b
 }
 
 export class FusionTimeoutError extends Error {}
+
+/** La valeur relue après une écriture n'est pas celle écrite. */
+export class WriteVerifyError extends Error {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -69,6 +76,12 @@ export class FeinmannF01 {
   initialDelayMs = 50
   pollIntervalMs = 20
   timeoutMs = 1000
+  /** Le dongle n'a qu'un emplacement radio : délai obligatoire entre deux écritures. */
+  writeSettleMs = 300
+  /** Délai supplémentaire avant de relire une valeur écrite. */
+  verifyDelayMs = 200
+  /** Garde-fou : aucune écriture tant que l'interface ne l'a pas autorisé. */
+  writesEnabled = false
 
   constructor(
     readonly device: FeatureHidLike,
@@ -111,6 +124,110 @@ export class FeinmannF01 {
       `Pas de réponse (cat 0x${q.cat.toString(16)}, reg 0x${q.reg.toString(16)}). ` +
         'La souris est peut-être en veille : bouge-la et réessaie.',
     )
+  }
+
+  private command(c: FusionCommand): Promise<void> {
+    const run = () => this.doCommand(c)
+    const p = this.queue.then(run, run)
+    this.queue = p.catch(() => {})
+    return p
+  }
+
+  private async doCommand(c: FusionCommand): Promise<void> {
+    if (!this.writesEnabled) throw new Error('Écritures désactivées')
+    const frame = buildWriteFrame(c)
+    this.log('out', 'ÉCRITURE ' + toHex(frame.subarray(0, 16 + Math.min(32, c.payload.length))))
+    await this.device.sendFeatureReport(FUSION_REPORT_ID, frame)
+    // Le GET_REPORT qui suit est nécessaire pour que le dongle exécute la commande.
+    await this.device.receiveFeatureReport(FUSION_REPORT_ID)
+    await sleep(this.writeSettleMs)
+  }
+
+  /** Écrit, attend, relit et vérifie. */
+  private async writeVerified<T>(label: string, c: FusionCommand, read: () => Promise<T>, expected: T): Promise<T> {
+    await this.command(c)
+    await sleep(this.verifyDelayMs)
+    const got = await read()
+    if (JSON.stringify(got) !== JSON.stringify(expected)) {
+      throw new WriteVerifyError(`${label} : écrit ${JSON.stringify(expected)}, relu ${JSON.stringify(got)}`)
+    }
+    this.log('info', `${label} = ${JSON.stringify(got)} (vérifié)`)
+    return got
+  }
+
+  // ── Écritures ──
+
+  async setPolling(hz: number) {
+    const v = POLLING_TO_BYTE[hz]
+    if (v === undefined) throw new RangeError(`Polling invalide : ${hz}`)
+    return this.writeVerified('Polling', { cat: 0x01, reg: 0x09, sub: 0x02, profile: 0, payload: [v] }, () => this.pollingHz(), hz)
+  }
+
+  async setDebounce(ms: number) {
+    checkInt('Debounce', ms, LIMITS.debounce.min, LIMITS.debounce.max)
+    return this.writeVerified('Debounce', { cat: 0x04, reg: 0x03, sub: 0x03, profile: 0, payload: [ms] }, () => this.debounceMs(), ms)
+  }
+
+  async setMotionSync(on: boolean) {
+    return this.writeVerified('Motion Sync', { cat: 0x07, reg: 0x05, sub: 0x02, profile: 0, payload: [on ? 1 : 0] }, () => this.motionSync(), on)
+  }
+
+  async setAngleSnap(on: boolean) {
+    return this.writeVerified('Angle snapping', { cat: 0x07, reg: 0x04, sub: 0x02, profile: 0, payload: [on ? 1 : 0] }, () => this.angleSnap(), on)
+  }
+
+  async setRipple(on: boolean) {
+    return this.writeVerified('Ripple', { cat: 0x07, reg: 0x03, sub: 0x02, profile: 0, payload: [on ? 1 : 0] }, () => this.ripple(), on)
+  }
+
+  async setPowerSaving(seconds: number) {
+    checkInt('Veille', seconds, LIMITS.powerSaving.min, LIMITS.powerSaving.max)
+    return this.writeVerified(
+      'Veille',
+      { cat: 0x08, reg: 0x05, sub: 0x03, profile: 0, payload: [seconds & 0xff, seconds >> 8] },
+      () => this.powerSavingSeconds(),
+      seconds,
+    )
+  }
+
+  async setLowPowerThreshold(percent: number) {
+    checkInt('Mode économie', percent, LIMITS.lowPower.min, LIMITS.lowPower.max)
+    return this.writeVerified('Mode économie', { cat: 0x08, reg: 0x08, sub: 0x02, profile: 0, payload: [percent] }, () => this.lowPowerThreshold(), percent)
+  }
+
+  async setLod(mm: number, profile: number) {
+    const raw = Math.round(mm * 10)
+    checkInt('LOD (dixièmes de mm)', raw, LIMITS.lod.min * 10, LIMITS.lod.max * 10)
+    checkProfile(profile)
+    return this.writeVerified('LOD', { cat: 0x07, reg: 0x02, sub: 0x03, profile, payload: [0x02, raw] }, () => this.lodMm(profile), raw / 10)
+  }
+
+  /** Remplace la liste des paliers (X = Y) et choisit le palier actif (à partir de 1). */
+  async setDpiStages(dpis: number[], active: number, profile: number) {
+    checkProfile(profile)
+    checkInt('Nombre de paliers', dpis.length, LIMITS.stages.min, LIMITS.stages.max)
+    checkInt('Palier actif', active, 1, dpis.length)
+    for (const d of dpis) {
+      checkInt('DPI', d, LIMITS.dpi.min, LIMITS.dpi.max)
+      if (d % LIMITS.dpi.step) throw new RangeError(`DPI ${d} : doit être un multiple de ${LIMITS.dpi.step}`)
+    }
+    const payload = [active, dpis.length]
+    dpis.forEach((d, i) => payload.push(i + 1, d & 0xff, d >> 8, d & 0xff, d >> 8))
+    const read = async () => {
+      const r = await this.dpiStages(profile)
+      return { active: r.active, dpis: r.stages.map((s) => s.x) }
+    }
+    return this.writeVerified('Paliers DPI', { cat: 0x05, reg: 0x04, sub: 0x21, profile, payload }, read, { active, dpis })
+  }
+
+  async activeStage(profile: number): Promise<number> {
+    return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
+  }
+
+  async setActiveStage(stage: number, profile: number) {
+    checkProfile(profile)
+    checkInt('Palier actif', stage, 1, LIMITS.stages.max)
+    return this.writeVerified('Palier actif', { cat: 0x05, reg: 0x01, sub: 0x02, profile, payload: [stage] }, () => this.activeStage(profile), stage)
   }
 
   // ── Lectures ──
@@ -236,4 +353,12 @@ export class FeinmannF01 {
       errors,
     }
   }
+}
+
+function checkInt(label: string, v: number, min: number, max: number) {
+  if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`${label} : ${v} hors de [${min}, ${max}]`)
+}
+
+function checkProfile(p: number) {
+  checkInt('Profil', p, 1, 6)
 }

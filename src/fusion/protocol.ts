@@ -50,6 +50,31 @@ export function buildReadFrame({ cat, reg, sub, profile = 1, payload = [] }: Fus
   return buf
 }
 
+export interface FusionCommand {
+  cat: number
+  /** Registre d'écriture (bit 7 à 0). */
+  reg: number
+  sub: number
+  profile: number
+  payload: ArrayLike<number>
+}
+
+/** Construit une commande d'écriture (bit 7 du registre à 0). */
+export function buildWriteFrame({ cat, reg, sub, profile, payload }: FusionCommand): Uint8Array<ArrayBuffer> {
+  if (reg & 0x80) throw new Error('Registre de lecture passé à une écriture')
+  if (payload.length > 55) throw new Error('Charge utile trop longue')
+  const buf = new Uint8Array(FUSION_REPORT_SIZE)
+  buf[1] = cat
+  buf[2] = reg
+  buf[3] = sub
+  buf[6] = profile
+  for (let i = 0; i < payload.length; i++) buf[7 + i] = payload[i]
+  const sum = fusionChecksum(buf)
+  buf[62] = sum & 0xff
+  buf[63] = sum >> 8
+  return buf
+}
+
 /** La réponse correspond-elle exactement à cette requête ? */
 export function replyMatches(resp: Uint8Array, q: FusionQuery): boolean {
   if (resp.length < FUSION_REPORT_SIZE) return false
@@ -73,6 +98,19 @@ export const le16 = (b: Uint8Array, off: number) => b[off] | (b[off + 1] << 8)
 export const POLLING_FROM_BYTE: Record<number, number> = {
   0x01: 125, 0x02: 250, 0x04: 500, 0x08: 1000, 0x10: 2000, 0x20: 4000, 0x40: 8000,
 }
+
+export const POLLING_TO_BYTE: Record<number, number> = Object.fromEntries(
+  Object.entries(POLLING_FROM_BYTE).map(([b, hz]) => [hz, Number(b)]),
+)
+
+export const LIMITS = {
+  dpi: { min: 50, max: 32000, step: 10 },
+  stages: { min: 1, max: 6 },
+  debounce: { min: 0, max: 15 },
+  lod: { min: 0.7, max: 2.0, step: 0.1 },
+  powerSaving: { min: 30, max: 900 },
+  lowPower: { min: 0, max: 100 },
+} as const
 
 export const LED_EFFECTS: Record<number, string> = { 0: 'Éteint', 1: 'Fixe', 2: 'Respiration' }
 

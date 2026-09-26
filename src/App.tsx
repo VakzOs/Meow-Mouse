@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { FeinmannF01, hasFusionChannel, type FeatureHidLike } from './fusion/device'
+import FusionEditor from './FusionEditor'
+import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID } from './fusion/protocol'
 import { fromBibimbap, fromFusion, type MouseView, type Row } from './model'
@@ -54,6 +55,8 @@ export default function App() {
   const [showLog, setShowLog] = useState(false)
   const logRef = useRef<LogLine[]>([])
   const closeRef = useRef<(() => Promise<void>) | null>(null)
+  const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
+  const [editing, setEditing] = useState(false)
 
   const addLog = useCallback((dir: LogDirection, msg: string) => {
     logRef.current = [...logRef.current.slice(-1999), { t: performance.now(), dir, msg }]
@@ -67,6 +70,8 @@ export default function App() {
       try {
         await closeRef.current?.()
         closeRef.current = null
+        setFusion(null)
+        setEditing(false)
         setView(await task())
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -85,7 +90,13 @@ export default function App() {
       await mouse.open()
       closeRef.current = () => mouse.close()
       addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Fusion`)
+      if (demo) {
+        mouse.initialDelayMs = 5
+        mouse.writeSettleMs = 150
+        mouse.verifyDelayMs = 50
+      }
       const snap = await mouse.readAll()
+      setFusion({ mouse, snap, device, demo })
       return fromFusion(snap, device.productName, device.productId, demo)
     })
 
@@ -137,7 +148,7 @@ export default function App() {
 
   const exportDiagnostic = () => {
     const dump = {
-      app: 'pulsar-vak 0.2.0',
+      app: 'pulsar-vak 0.3.0',
       date: new Date().toISOString(),
       userAgent: navigator.userAgent,
       view,
@@ -153,6 +164,19 @@ export default function App() {
 
   const supported = 'hid' in navigator
 
+  const onFusionChange = (snap: FusionSnapshot) => {
+    if (!fusion) return
+    setFusion({ ...fusion, snap })
+    setView(fromFusion(snap, fusion.device.productName, fusion.device.productId, fusion.demo))
+  }
+
+  const toggleEditing = () => {
+    if (!fusion) return
+    const next = !editing
+    fusion.mouse.writesEnabled = next
+    setEditing(next)
+  }
+
   return (
     <div className="app">
       <header>
@@ -160,7 +184,7 @@ export default function App() {
           <h1>Pulsar-Vak</h1>
           <p className="muted">Configuration de la Feinmann F01, sans logiciel à installer.</p>
         </div>
-        <span className="badge">Lecture seule</span>
+        <span className={`badge ${editing ? 'edit' : ''}`}>{editing ? 'Modifications actives' : 'Lecture seule'}</span>
       </header>
 
       {!supported && (
@@ -176,6 +200,11 @@ export default function App() {
         <button className="secondary" onClick={() => readFusion(new MockFeinmannDongle(), true)} disabled={busy}>
           Mode démo
         </button>
+        {fusion && (
+          <button className={editing ? 'danger' : 'secondary'} onClick={toggleEditing} disabled={busy}>
+            {editing ? 'Terminer les modifications' : 'Modifier les réglages'}
+          </button>
+        )}
         {(view || log.length > 0) && (
           <button className="secondary" onClick={exportDiagnostic}>
             Exporter le diagnostic
@@ -196,6 +225,8 @@ export default function App() {
               ))}
             </div>
           )}
+
+          {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
 
           <section className="grid">
             <div className="card">
