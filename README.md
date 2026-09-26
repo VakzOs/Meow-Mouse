@@ -40,7 +40,7 @@ logiciel à la fois doit lui parler.
 |---|---|---|
 | 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
-| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ à valider sur la vraie souris |
+| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ polling et DPI validés sur la vraie souris |
 | 4 | Boutons, macros, profils exportables en JSON | |
 | 5 | Ce qui fait la différence (profils par jeu, tests de polling et de clic…) | |
 | 6 | PWA, hébergement | |

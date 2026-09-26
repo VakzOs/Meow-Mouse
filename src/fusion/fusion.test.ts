@@ -239,3 +239,23 @@ describe('écritures', () => {
     await expect(m.setPolling(4000)).rejects.toThrow(WriteVerifyError)
   })
 })
+
+describe('trames d’écriture acceptées par la vraie F01', () => {
+  const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), (x) => x.toString(16).padStart(2, '0')).join(' ')
+
+  it('polling 2000 Hz', () => {
+    const f = buildWriteFrame({ cat: 0x01, reg: 0x09, sub: 0x02, profile: 0, payload: [0x10] })
+    expect(hex(f, 17)).toBe('00 01 09 02 00 00 00 10 00 00 00 00 00 00 00 00 00')
+  })
+
+  it('table des DPI, palier actif 3', async () => {
+    const { m, dev } = fastMouse()
+    m.writeSettleMs = 0
+    m.verifyDelayMs = 0
+    m.writesEnabled = true
+    await m.setDpiStages([400, 800, 1200, 3200, 6400, 12800], 3, 1)
+    expect(hex(dev.writes[0], 48)).toBe(
+      '00 05 04 21 00 00 01 03 06 01 90 01 90 01 02 20 03 20 03 03 b0 04 b0 04 04 80 0c 80 0c 05 00 19 00 19 06 00 32 00 32 00 00 00 00 00 00 00 00 00',
+    )
+  })
+})

@@ -44,8 +44,15 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
     dpis.some((d, i) => d !== snap.dpi.stages[i]?.x)
   const dpiError = dpis.find((d) => !Number.isInteger(d) || d < LIMITS.dpi.min || d > LIMITS.dpi.max || d % LIMITS.dpi.step)
 
+  const onlyActiveChanged =
+    active !== snap.dpi.active &&
+    dpis.length === snap.dpi.stages.length &&
+    dpis.every((d, i) => d === snap.dpi.stages[i]?.x)
+
   const applyDpis = () =>
-    apply(
+    onlyActiveChanged
+      ? apply('Palier actif', () => mouse.setActiveStage(active, profile), (s, v) => ({ ...s, dpi: { ...s.dpi, active: v } }))
+      : apply(
       'Paliers DPI',
       () => mouse.setDpiStages(dpis, active, profile),
       (s, v) => ({
