@@ -4,13 +4,14 @@
 //   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
 //   - le programme au premier plan est surveillé pour changer de profil selon le jeu ;
 //   - lancement possible au démarrage de Windows (caché).
-const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
 const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { ScriptHost } = require('./lua/scripts.cjs')
 const { batteryAlert } = require('./battery.cjs')
+const { readBuildInfo, checkUpdate, startUpdate } = require('./update.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -141,6 +142,65 @@ function checkBattery(level, charging) {
   n.show()
 }
 
+// ── Mises à jour (depuis le dépôt local, voir update.cjs) ──
+
+const buildInfo = readBuildInfo(__dirname)
+let update = null // dernier résultat de checkUpdate
+let updateNotified = null // commit distant déjà signalé
+let checking = false
+
+async function runUpdateCheck(manual) {
+  if (checking) return
+  checking = true
+  updateTray()
+  try {
+    update = await checkUpdate(buildInfo)
+  } finally {
+    checking = false
+  }
+  updateTray()
+  if (update.error) {
+    if (manual) dialog.showMessageBox({ type: 'warning', title: 'Pulsar/Vak', message: 'Mise à jour', detail: update.error })
+    return
+  }
+  if (!update.available) {
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'Pulsar/Vak', message: `Pulsar/Vak est à jour (${app.getVersion()}).` })
+    return
+  }
+  if (manual) return askUpdate()
+  if (updateNotified === update.remote || !Notification.isSupported()) return
+  updateNotified = update.remote
+  const n = new Notification({
+    title: 'Mise à jour de Pulsar/Vak disponible',
+    body: `Version ${update.version ?? '?'} (${update.behind} changement${update.behind > 1 ? 's' : ''}). Clique pour installer.`,
+    icon: iconPath(),
+  })
+  n.on('click', askUpdate)
+  n.show()
+}
+
+async function askUpdate() {
+  if (!update?.available) return
+  const r = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Pulsar/Vak',
+    message: `Mettre à jour vers la version ${update.version ?? '?'} ?`,
+    detail:
+      `${update.behind} changement${update.behind > 1 ? 's' : ''} depuis ta version (${app.getVersion()}).\n\n` +
+      "Une console va récupérer le code, reconstruire l'appli (quelques minutes), puis la réinstaller et la relancer. " +
+      "Pulsar/Vak se fermera juste avant l'installation.",
+    buttons: ['Mettre à jour', 'Plus tard'],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  if (r.response !== 0) return
+  try {
+    startUpdate(buildInfo, process.execPath)
+  } catch (e) {
+    dialog.showMessageBox({ type: 'error', title: 'Pulsar/Vak', message: 'Mise à jour impossible', detail: e.message })
+  }
+}
+
 // ── Fenêtre et zone de notification ──
 
 function iconPath() {
@@ -230,6 +290,15 @@ function updateTray() {
         click: (item) => setAutoStart(item.checked),
       },
       { type: 'separator' },
+      update?.available
+        ? { label: `Mettre à jour vers ${update.version ?? 'la dernière version'}…`, click: askUpdate }
+        : {
+            label: checking ? 'Recherche de mise à jour…' : 'Rechercher une mise à jour',
+            enabled: !checking && app.isPackaged,
+            click: () => runUpdateCheck(true),
+          },
+      { label: `Version ${app.getVersion()}`, enabled: false },
+      { type: 'separator' },
       { label: 'Quitter', click: () => { quitting = true; app.quit() } },
     ]),
   )
@@ -300,6 +369,11 @@ app.whenReady().then(() => {
   tray.on('click', showWindow)
   updateTray()
   startWatcher()
+  // Vérification automatique : 1 min après le lancement, puis toutes les 6 h.
+  if (app.isPackaged && buildInfo?.commit) {
+    setTimeout(() => runUpdateCheck(false), 60_000)
+    setInterval(() => runUpdateCheck(false), 6 * 3600_000)
+  }
 })
 
 app.on('before-quit', () => {
