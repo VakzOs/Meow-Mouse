@@ -316,4 +316,4 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .winbar-buttons button:hover { background: var(--soft); color: var(--text); }
 .winbar-buttons button.close:hover { background: #c42b1c; color: #fff; }
 .shell.framed .main { padding-top: 40px; }
-.shell.framed .side { padding-top: 40px; }
+.shell.framed .side { padding-top: 5px; } /* logo dans la bande du haut, à la hauteur des boutons */
