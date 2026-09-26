@@ -81,6 +81,34 @@ Chaque `sendFeatureReport` est suivi de `receiveFeatureReport` :
   valeurs modifiées : bouton DPI → `3:1:0` (molette haut), `1:4:0` (suivant),
   `2:0:7` (touche D), puis retour à `9:3:0`, chaque fois relu à l'identique.
 
+## Macros (catégorie 0x06) — reconstitué depuis deux captures USB de Fusion2 (2026-09-26)
+
+L'octet 6 porte le **numéro de macro** (1…), pas le profil.
+
+| Commande | Rôle | Détails |
+|---|---|---|
+| `06/04/02` | réinitialise la macro n (avant réécriture) | sans données |
+| `06/03/06` | longueur totale du flux | `[7..8]` = longueur **big-endian** |
+| `06/06/<6+n>` | bloc de données | `[7..8]` = position big-endian, `[9..11]` = 0, données à partir de `[12]`, n ≤ 50 |
+| `06/05/3a` | nom | `[9..10]` = longueur en octets (big-endian), texte UTF-16LE à partir de `[12]` |
+| `06/85/3a` | relecture du nom | données `[00 00 00 08]` (longueur) |
+| `06/82/38` (profil 0) | liste des macros | `[12]` = 1 quand la macro 1 existe |
+
+Les réponses de la catégorie 06 arrivent **immédiatement** (le dongle stocke, pas d'aller-retour radio).
+
+**Flux** : suite d'opérations de 2 octets
+- `03 kk` touche kk (usage HID) appuyée · `04 kk` relâchée
+- `0c tt` attente de tt ms (1 à 255) — plusieurs attentes peuvent se suivre
+  (Fusion2 écrit lui-même `0c 32 0c 65`) ; deux touches peuvent se suivre sans attente
+- Fusion2 insère la « durée d'appui » (key delay) après chaque ↓ et
+  l'« intervalle » (key interval) après chaque ↑.
+
+**Affectation à un bouton** (04/01/06) : 5 octets `[bouton, type, a1, a2, a3]`
+avec type 4, 5 ou 6 (modes de lecture, à identifier) et a1 = numéro de macro.
+Exemple capturé : `0b 04 01 00 01`, `0b 05 01 00 00`, `0b 06 01 00 00`.
+
+Inconnu à ce stade : clics souris dans une macro, signification exacte des types 4/5/6.
+
 ## Événements (interface 1, 24 octets max.)
 
 - `05 05 <palier> <dpiLE16> <dpiLE16>` : changement de palier (palier compté à partir de 1)
