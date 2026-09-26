@@ -9,6 +9,7 @@ import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
+import { addReading, chargeEta, formatEta, type ChargePoint } from './charge'
 import { desktop, profileFor, type AutoConfig } from './desktop'
 import Games from './ui/Games'
 import Scripts from './ui/Scripts'
@@ -139,6 +140,7 @@ export default function App() {
   const [section, setSection] = useState<Section>('perf')
   const [dark, setDark] = useState(() => (store.get('pulsar-vak:theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')) === 'sombre')
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
+  const [charge, setCharge] = useState<ChargePoint[]>([])
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
   const [writing, setWriting] = useState(false)
@@ -292,25 +294,30 @@ export default function App() {
     if (fusion) setView(fromFusion(fusion.snap, fusion.device.productName, fusion.device.productId, fusion.demo))
   }, [fusion])
 
-  // Batterie et charge relues toutes les 10 s (onglet visible seulement).
+  // Batterie et charge relues chaque seconde (branchement détecté tout de suite).
   const fusionMouse = fusion?.mouse
   useEffect(() => {
     if (!fusionMouse) return
     setBatteryAt(Date.now())
     let stopped = false
+    let running = false
     const tick = async () => {
       // L'application de bureau relit aussi fenêtre cachée (alerte batterie).
-      if (document.hidden && !desktop) return
+      if (running || (document.hidden && !desktop)) return
+      running = true
       try {
         const battery = await fusionMouse.batteryStatus()
         if (stopped) return
         setFusion((f) => (f && f.mouse === fusionMouse ? { ...f, snap: { ...f.snap, battery } } : f))
         setBatteryAt(Date.now())
+        setCharge((c) => (battery?.charging && battery.level >= 0 ? addReading(c, Date.now(), battery.level) : c.length ? [] : c))
       } catch {
         // souris en veille : on réessaiera au prochain tour
+      } finally {
+        running = false
       }
     }
-    const poll = setInterval(tick, 10_000)
+    const poll = setInterval(tick, 1_000)
     const clock = setInterval(() => setNow(Date.now()), 1_000)
     return () => {
       stopped = true
@@ -499,7 +506,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} />
+        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} charge={charge} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
@@ -683,7 +690,7 @@ export default function App() {
   )
 }
 
-function DeviceCard({ view, snap, batteryAt, now, busy }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean }) {
+function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[] }) {
   if (!view)
     return (
       <div className="device-card">
@@ -713,8 +720,13 @@ function DeviceCard({ view, snap, batteryAt, now, busy }: { view: MouseView | nu
             <span>{bat.level} %</span>
           </div>
           <span className="muted" style={{ fontSize: 11 }}>
-            {bat.charging ? '⚡ En charge' : 'Sur batterie'}
-            {snap && batteryAt && ` · lu il y a ${Math.max(0, Math.round((now - batteryAt) / 1000))} s`}
+            {bat.charging ? (bat.level >= 100 ? '⚡ Chargée' : '⚡ En charge') : 'Sur batterie'}
+            {bat.charging && bat.level < 100 && (() => {
+              const eta = chargeEta(charge, bat.level)
+              return eta === null ? ' · estimation en cours…' : ` · 100 % dans ~${formatEta(eta)}`
+            })()}
+            {/* Lecture chaque seconde : l'âge n'est utile que si la souris ne répond plus (veille). */}
+            {snap && batteryAt && now - batteryAt > 5000 && ` · lu il y a ${Math.round((now - batteryAt) / 1000)} s`}
           </span>
         </>
       ) : (

@@ -129,7 +129,7 @@ export class FeinmannF01 {
       }
       await sleep(this.pollIntervalMs)
     }
-    if (last) this.log('info', `dernière réponse ignorée : ${toHex(last.subarray(0, 16))}`)
+    if (last && !q.quiet) this.log('info', `dernière réponse ignorée : ${toHex(last.subarray(0, 16))}`)
     throw new FusionTimeoutError(
       `Pas de réponse (cat 0x${q.cat.toString(16)}, reg 0x${q.reg.toString(16)}). ` +
         'La souris est peut-être en veille : bouge-la et réessaie.',
