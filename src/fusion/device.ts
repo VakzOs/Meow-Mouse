@@ -111,7 +111,7 @@ export class FeinmannF01 {
 
   private async doQuery(q: FusionQuery): Promise<Uint8Array> {
     const frame = buildReadFrame(q)
-    this.log('out', toHex(frame.subarray(0, 16)) + ' … ' + toHex(frame.subarray(62)))
+    if (!q.quiet) this.log('out', toHex(frame.subarray(0, 16)) + ' … ' + toHex(frame.subarray(62)))
     await this.device.sendFeatureReport(FUSION_REPORT_ID, frame)
     await sleep(this.initialDelayMs)
     const deadline = performance.now() + this.timeoutMs
@@ -120,7 +120,7 @@ export class FeinmannF01 {
       const resp = normalizeFeatureReply(await this.device.receiveFeatureReport(FUSION_REPORT_ID))
       last = resp
       if (replyMatches(resp, q)) {
-        this.log('in', toHex(resp.subarray(0, 24)))
+        if (!q.quiet) this.log('in', toHex(resp.subarray(0, 24)))
         return resp
       }
       await sleep(this.pollIntervalMs)
@@ -313,12 +313,17 @@ export class FeinmannF01 {
     return r[7] || r[6]
   }
 
-  async batteryLevel(): Promise<number> {
-    return (await this.query({ cat: 0x08, reg: 0x01, sub: 0x01, profile: 0 }))[6]
+  async batteryLevel(quiet = false): Promise<number> {
+    return (await this.query({ cat: 0x08, reg: 0x01, sub: 0x01, profile: 0, quiet }))[6]
   }
 
-  async charging(): Promise<boolean> {
-    return (await this.query({ cat: 0x08, reg: 0x03, sub: 0x01, profile: 0 }))[6] !== 0
+  async charging(quiet = false): Promise<boolean> {
+    return (await this.query({ cat: 0x08, reg: 0x03, sub: 0x01, profile: 0, quiet }))[6] !== 0
+  }
+
+  /** Lecture légère pour le rafraîchissement périodique (hors journal). */
+  async batteryStatus(): Promise<{ level: number; charging: boolean }> {
+    return { level: await this.batteryLevel(true), charging: await this.charging(true) }
   }
 
   async pollingHz(): Promise<number | null> {
