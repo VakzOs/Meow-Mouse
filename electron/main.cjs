@@ -161,7 +161,7 @@ function createWindow(show) {
     minWidth: 980,
     minHeight: 640,
     show,
-    title: 'Pulsar-Vak',
+    title: 'Pulsar/Vak',
     icon: iconPath(),
     backgroundColor: '#F4F4F1',
     autoHideMenuBar: true,
@@ -201,10 +201,10 @@ function updateTray() {
   if (!tray) return
   const cfg = readConfig()
   const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' ⚡' : ''}`
-  tray.setToolTip(`Pulsar-Vak${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
+  tray.setToolTip(`Pulsar/Vak${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Ouvrir Pulsar-Vak', click: showWindow },
+      { label: 'Ouvrir Pulsar/Vak', click: showWindow },
       { type: 'separator' },
       ...[1, 2, 3, 4, 5, 6].map((p) => ({
         label: profileName(p),

@@ -4,12 +4,13 @@ import { desktop, type ScriptButton, type ScriptConfig, type ScriptLogLine, type
 const BLOCK_CHOICES: { id: ScriptButton; label: string }[] = [
   { id: 'R', label: 'Clic droit (2)' },
   { id: 'M', label: 'Clic molette (3)' },
-  { id: 'X1', label: 'Latéral arrière (4)' },
-  { id: 'X2', label: 'Latéral avant (5)' },
+  { id: 'X1', label: 'Latéral arrière (4, « Précédent »)' },
+  { id: 'X2', label: 'Latéral avant (5, « Suivant »)' },
 ]
 
 const EXAMPLE = `-- Script compatible Logitech (LGS / G HUB).
--- Boutons : 1 gauche, 2 droit, 3 molette, 4 latéral arrière, 5 latéral avant.
+-- Boutons : 1 gauche, 2 droit, 3 molette,
+-- 4 latéral arrière (« Précédent », côté paume), 5 latéral avant (« Suivant », côté doigts).
 function OnEvent(event, arg, family)
   OutputLogMessage("%s %d\\n", event, arg)
   if event == "MOUSE_BUTTON_PRESSED" and arg == 5 then
