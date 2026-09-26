@@ -1,0 +1,168 @@
+import { createRequire } from 'node:module'
+import { describe, expect, it } from 'vitest'
+
+const require = createRequire(import.meta.url)
+const { createEngine } = require('../electron/lua/engine.cjs')
+
+function fakeHost(pressed: string[] = []) {
+  const h = {
+    logs: [] as string[],
+    inputs: [] as string[],
+    warns: [] as string[],
+    slept: 0,
+    primary: false,
+    dpiCalls: [] as number[],
+    pressed: new Set(pressed),
+    log: (t: string) => h.logs.push(t),
+    clearLog: () => (h.logs = []),
+    input: (c: string) => h.inputs.push(c),
+    query: (what: string, arg: number) => (what === 'pos' ? [32768, 16384] : what === 'key' ? [arg === 0xa0 ? 1 : 0] : [0]),
+    buttonDown: (b: string) => h.pressed.has(b),
+    sleep: (ms: number) => {
+      h.slept += ms
+      // Le bouton est relâché au bout de 30 ms (boucle « tant qu'appuyé »).
+      if (h.slept >= 30) h.pressed.clear()
+    },
+    setPrimary: (on: boolean) => (h.primary = on),
+    dpi: (i: number) => h.dpiCalls.push(i),
+    warn: (t: string) => h.warns.push(t),
+  }
+  return h
+}
+
+describe('scripts Lua compatibles Logitech', () => {
+  it('journal, touches par nom et par scancode', () => {
+    const h = fakeHost()
+    const e = createEngine(h)
+    expect(
+      e.load(`
+        function OnEvent(event, arg, family)
+          OutputLogMessage("%s %d %s\\n", event, arg, family)
+          if event == "MOUSE_BUTTON_PRESSED" and arg == 5 then
+            PressAndReleaseKey("lshift", "a")
+            PressKey(0x1E) ReleaseKey(0x1E)
+            PressKey("up") ReleaseKey("up")
+          end
+        end`),
+    ).toEqual({ ok: true })
+    expect(e.event('MOUSE_BUTTON_PRESSED', 5, 'mouse')).toEqual({ ok: true })
+    expect(h.logs).toEqual(['MOUSE_BUTTON_PRESSED 5 mouse\n'])
+    expect(h.inputs).toEqual(['k d 42 0', 'k d 30 0', 'k u 42 0', 'k u 30 0', 'k d 30 0', 'k u 30 0', 'k d 72 1', 'k u 72 1'])
+  })
+
+  it('script anti-recul typique : boucle tant que le bouton est appuyé', () => {
+    const h = fakeHost(['L'])
+    const e = createEngine(h)
+    e.load(`
+      EnablePrimaryMouseButtonEvents(true)
+      function OnEvent(event, arg)
+        if event == "MOUSE_BUTTON_PRESSED" and arg == 1 then
+          repeat
+            MoveMouseRelative(0, 3)
+            Sleep(10)
+          until not IsMouseButtonPressed(1)
+        end
+      end`)
+    expect(h.primary).toBe(true)
+    expect(e.event('MOUSE_BUTTON_PRESSED', 1, 'mouse').ok).toBe(true)
+    expect(h.inputs).toEqual(['mm 0 3', 'mm 0 3', 'mm 0 3'])
+    expect(h.slept).toBe(30)
+  })
+
+  it('numérotation Logitech des boutons (1 gauche, 2 milieu, 3 droit)', () => {
+    const h = fakeHost(['R'])
+    const e = createEngine(h)
+    e.load(`
+      PressAndReleaseMouseButton(2)
+      MoveMouseTo(65535, 0) MoveMouseWheel(-2)
+      right = IsMouseButtonPressed(3)
+      x, y = GetMousePosition()
+      shift = IsModifierPressed("lshift")
+      OutputLogMessage("%s %d %d %s", tostring(right), x, y, tostring(shift))`)
+    expect(h.inputs).toEqual(['m d M', 'm u M', 'ma 65535 0 0', 'mw -2'])
+    expect(h.logs).toEqual(['true 32768 16384 true'])
+  })
+
+  it('compatibilité Lua 5.1, fonctions non gérées et DPI', () => {
+    const h = fakeHost()
+    const e = createEngine(h)
+    expect(e.load(`local a, b = unpack({1, 2}) SetMouseDPITableIndex(a + b) PlayMacro("x") PlayMacro("y") OutputLogMessage("%d", table.getn({1,2,3}))`)).toEqual({ ok: true })
+    expect(h.dpiCalls).toEqual([3])
+    expect(h.logs).toEqual(['3'])
+    expect(h.warns).toHaveLength(1)
+  })
+
+  it('erreurs lisibles, sans planter le moteur', () => {
+    const e = createEngine(fakeHost())
+    expect(e.load('function OnEvent( end').ok).toBe(false)
+    const r = e.load('PressKey("touche_inexistante")')
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('touche inconnue')
+    expect(e.event('PROFILE_ACTIVATED', 0, '')).toEqual({ ok: true, skipped: true })
+  })
+})
+
+describe('gestion des scripts par profil', () => {
+  it('lance le script du profil actif et lui transmet les boutons', async () => {
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { ScriptHost } = require('../electron/lua/scripts.cjs')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-lua-'))
+    const sent: { channel: string; payload: { kind?: string; text?: string } }[] = []
+    const dpi: number[] = []
+    const host = new ScriptHost({ dir, send: (channel: string, payload: never) => sent.push({ channel, payload }), onDpi: (i: number) => dpi.push(i) })
+    host.save(2, {
+      enabled: true,
+      block: ['X1', 'L'],
+      code: `function OnEvent(e, a) OutputLogMessage("%s %d", e, a) if e == "MOUSE_BUTTON_PRESSED" then SetMouseDPITableIndex(a) end end`,
+    })
+    expect(host.profileConfig(2).block).toEqual(['X1'])
+    await host.setProfile(1) // pas de script
+    expect(host.status.running).toBe(false)
+    await host.setProfile(2)
+    expect(host.status.running).toBe(true)
+    host.onHelperLine('D L') // clic gauche : ignoré sans EnablePrimaryMouseButtonEvents
+    host.onHelperLine('D X1')
+    await new Promise((r) => setTimeout(r, 300))
+    await host.setProfile(3)
+    const outs = sent.filter((s) => s.channel === 'script-log' && s.payload.kind === 'out').map((s) => s.payload.text)
+    expect(outs).toEqual(['PROFILE_ACTIVATED 0', 'MOUSE_BUTTON_PRESSED 4', 'PROFILE_DEACTIVATED 0'])
+    expect(dpi).toEqual([4])
+    expect(host.status.running).toBe(false)
+    await host.dispose()
+  })
+})
+
+describe('alerte batterie', () => {
+  it('20 %, puis 10 %, une seule fois chacune, réarmée par la charge', () => {
+    const { batteryAlert } = require('../electron/battery.cjs')
+    const seen = new Set<number>()
+    const run = (levels: [number, boolean][]) => levels.map(([l, c]) => batteryAlert(seen, l, c))
+    expect(run([[25, false], [19, false], [18, false], [12, false], [9, false], [8, false]])).toEqual([null, 20, null, null, 10, null])
+    expect(run([[9, true], [30, false], [8, false], [15, false]])).toEqual([null, null, 10, null])
+  })
+})
+
+describe('gestion des scripts : robustesse', () => {
+  it('changements de profil rapprochés : un seul script, touches relâchées à l’arrêt', async () => {
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { ScriptHost } = require('../electron/lua/scripts.cjs')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-lua-'))
+    const host = new ScriptHost({ dir, send: () => {}, onDpi: () => {} })
+    const sent: string[] = []
+    host.helperSend = (l: string) => sent.push(l)
+    for (const p of [1, 2]) host.save(p, { enabled: true, block: [], code: `function OnEvent(e) if e == "PROFILE_ACTIVATED" then PressKey("lshift") PressMouseButton(1) end end` })
+    await Promise.all([host.setProfile(1), host.setProfile(2), host.setProfile(2)])
+    await new Promise((r) => setTimeout(r, 300))
+    let workers = 0
+    const count = () => (workers = host.worker ? 1 : 0)
+    count()
+    expect(workers).toBe(1)
+    expect(host.profile).toBe(2)
+    await host.dispose()
+    expect(sent.slice(-3)).toEqual(['k u 42 0', 'm u L', 'b -'])
+  })
+})

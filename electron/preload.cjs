@@ -18,4 +18,13 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   onForeground: on('foreground'),
   onTrayProfile: on('tray-profile'),
   onConfig: on('config'),
+  scripts: {
+    get: () => ipcRenderer.invoke('scripts:get'),
+    save: (profile, cfg) => ipcRenderer.invoke('scripts:save', profile, cfg),
+    restart: () => ipcRenderer.invoke('scripts:restart'),
+    clear: () => ipcRenderer.invoke('scripts:clear'),
+    onLog: on('script-log'),
+    onStatus: on('script-status'),
+    onDpi: on('script-dpi'),
+  },
 })

@@ -4,11 +4,13 @@
 //   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
 //   - le programme au premier plan est surveillé pour changer de profil selon le jeu ;
 //   - lancement possible au démarrage de Windows (caché).
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
 const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { ScriptHost } = require('./lua/scripts.cjs')
+const { batteryAlert } = require('./battery.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -118,6 +120,25 @@ function listWindows() {
       }
     })
   })
+}
+
+// ── Alerte batterie (notification Windows sous 20 %, puis sous 10 %) ──
+
+let scripts = null
+const batteryAlerted = new Set()
+
+function checkBattery(level, charging) {
+  const t = batteryAlert(batteryAlerted, level, charging)
+  if (t === null) return
+  if (!Notification.isSupported()) return
+  const n = new Notification({
+    title: t === 10 ? 'Batterie de la souris très faible' : 'Batterie de la souris faible',
+    body: `Plus que ${level} % sur la Feinmann F01. Pense à la mettre en charge.`,
+    icon: iconPath(),
+    urgency: t === 10 ? 'critical' : 'normal',
+  })
+  n.on('click', showWindow)
+  n.show()
 }
 
 // ── Fenêtre et zone de notification ──
@@ -235,6 +256,8 @@ function setupHid() {
 
 app.on('second-instance', showWindow)
 
+app.setAppUserModelId('fr.vakzos.pulsarvak')
+
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
@@ -254,9 +277,21 @@ app.whenReady().then(() => {
   ipcMain.handle('foreground:get', () => foreground)
   ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
+  scripts = new ScriptHost({
+    dir: path.join(app.getPath('userData'), 'scripts'),
+    send: (channel, payload) => win?.webContents.send(channel, payload),
+    onDpi: (index) => win?.webContents.send('script-dpi', index),
+  })
+  ipcMain.handle('scripts:get', () => scripts.getAll())
+  ipcMain.handle('scripts:save', (_e, p, cfg) => scripts.save(p, cfg))
+  ipcMain.handle('scripts:restart', () => scripts.restart())
+  ipcMain.handle('scripts:clear', () => scripts.clearLog())
+
   ipcMain.on('status', (_e, s) => {
     status = { ...status, ...s }
     updateTray()
+    checkBattery(status.battery, status.charging)
+    if (status.profile) scripts.setProfile(status.profile)
   })
 
   const hidden = process.argv.includes(HIDDEN_ARG)
@@ -270,6 +305,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   quitting = true
   watcher?.kill()
+  scripts?.dispose()
 })
 app.on('window-all-closed', () => {
   // Rien : l'appli reste dans la zone de notification.

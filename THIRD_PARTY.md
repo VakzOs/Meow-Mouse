@@ -43,3 +43,14 @@ SOFTWARE.
 Les deux sont sous licence SIL Open Font License 1.1
 (<https://openfontlicense.org>) : utilisation, modification et redistribution
 libres, y compris embarquées dans un logiciel, sans vente séparée des polices.
+
+## fengari
+
+Moteur Lua des scripts (`electron/lua/`) : <https://github.com/fengari-lua/fengari>,
+licence MIT — Copyright © 2017-2019 Benoit Giannangeli, © 2017-2025 Daurnimator,
+© 1994–2017 Lua.org, PUC-Rio. Texte complet dans `node_modules/fengari/LICENSE`.
+
+L'API des scripts reprend les noms de fonctions documentés par Logitech pour
+LGS / G HUB, pour que les scripts existants fonctionnent tels quels.
+Pulsar-Vak n'est pas affilié à Logitech.
+

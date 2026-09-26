@@ -154,8 +154,8 @@ export class FeinmannF01 {
   }
 
   /** Écrit, attend, relit et vérifie. */
-  private async writeVerified<T>(label: string, c: FusionCommand, read: () => Promise<T>, expected: T): Promise<T> {
-    await this.command(c)
+  private async writeVerified<T>(label: string, c: FusionCommand, read: () => Promise<T>, expected: T, allowLocked = false): Promise<T> {
+    await this.command(c, allowLocked)
     await sleep(this.verifyDelayMs)
     const got = await read()
     if (JSON.stringify(got) !== JSON.stringify(expected)) {
@@ -433,10 +433,11 @@ export class FeinmannF01 {
     return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
   }
 
-  async setActiveStage(stage: number, profile: number) {
+  /** `fromScript` : autorisé hors mode Modifier (SetMouseDPITableIndex d'un script Lua). */
+  async setActiveStage(stage: number, profile: number, fromScript = false) {
     checkProfile(profile)
     checkInt('Palier actif', stage, 1, LIMITS.stages.max)
-    return this.writeVerified('Palier actif', { cat: 0x05, reg: 0x01, sub: 0x02, profile, payload: [stage] }, () => this.activeStage(profile), stage)
+    return this.writeVerified('Palier actif', { cat: 0x05, reg: 0x01, sub: 0x02, profile, payload: [stage] }, () => this.activeStage(profile), stage, fromScript)
   }
 
   // ── Lectures ──
