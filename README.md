@@ -74,7 +74,7 @@ logiciel à la fois doit lui parler.
 | 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
-| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros ✅ (à valider en réel) | en cours |
+| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros ✅ (validées en réel) | en cours |
 | 5 | Profils nommés et copie ✅ (validés en réel) · profils par jeu automatiques | en cours |
 | 6 | PWA, hébergement | |
 
