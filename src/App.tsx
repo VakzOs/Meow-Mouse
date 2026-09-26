@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import FusionEditor from './FusionEditor'
+import { backupFileName, toBackup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID } from './fusion/protocol'
@@ -146,20 +147,34 @@ export default function App() {
     setShowLog(true)
   }
 
+  const download = (name: string, data: unknown) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  const saveBackup = () => {
+    if (!fusion) return
+    try {
+      const b = toBackup(fusion.snap, `pulsar-vak ${__APP_VERSION__}`)
+      download(backupFileName(b), b)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
   const exportDiagnostic = () => {
     const dump = {
-      app: 'pulsar-vak 0.3.0',
+      app: `pulsar-vak ${__APP_VERSION__}`,
       date: new Date().toISOString(),
       userAgent: navigator.userAgent,
       view,
       log: logRef.current.map((l) => `${l.t.toFixed(0).padStart(7)} ${l.dir.padEnd(5)} ${l.msg}`),
     }
-    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `pulsar-diagnostic-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    download(`pulsar-diagnostic-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`, dump)
   }
 
   const supported = 'hid' in navigator
@@ -203,6 +218,11 @@ export default function App() {
         {fusion && (
           <button className={editing ? 'danger' : 'secondary'} onClick={toggleEditing} disabled={busy}>
             {editing ? 'Terminer les modifications' : 'Modifier les réglages'}
+          </button>
+        )}
+        {fusion && (
+          <button className="secondary" onClick={saveBackup} disabled={busy}>
+            Sauvegarder les réglages
           </button>
         )}
         {(view || log.length > 0) && (
