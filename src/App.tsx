@@ -820,7 +820,7 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseV
               if (eta !== null) return ` · 100 % dans ~${formatEta(eta)}`
               // Pas encore de mesure : vitesse de la dernière charge, si on la connaît.
               const saved = Number(store.get(CHARGE_RATE_KEY))
-              if (saved > 0) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))} (d'après la dernière charge)`
+              if (saved > 0) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))}`
               // Il faut voir passer un pourcentage entier : on dit où on en est.
               const seen = charge.length
               return seen <= 1 ? ' · estimation au prochain %…' : ' · estimation au % suivant…'
