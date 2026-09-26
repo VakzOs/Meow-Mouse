@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url')
 const { ScriptHost } = require('./lua/scripts.cjs')
 const { batteryAlert } = require('./battery.cjs')
 const { readBuildInfo, checkUpdate, startUpdate } = require('./update.cjs')
+const { dongleVersion, findFusion2 } = require('./firmware.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -350,6 +351,13 @@ app.whenReady().then(() => {
   ipcMain.handle('foreground:get', () => foreground)
   ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
+  ipcMain.handle('firmware:info', async () => ({ dongle: await dongleVersion(), fusion2: await findFusion2() }))
+  ipcMain.handle('firmware:openFusion2', async () => {
+    const f = await findFusion2()
+    if (!f) return false
+    await shell.openPath(f.exe)
+    return true
+  })
   ipcMain.on('win:minimize', () => win?.minimize())
   ipcMain.on('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
   ipcMain.on('win:close', () => win?.close()) // cache dans la zone de notification
