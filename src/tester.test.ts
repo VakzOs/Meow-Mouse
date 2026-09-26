@@ -34,12 +34,12 @@ describe('testeur de souris', () => {
 })
 
 describe('seuil par défaut', () => {
-  it('un double-clic volontaire rapide (45 ms) n’est pas signalé, un rebond (6 ms) oui', async () => {
+  it('un double-clic à deux doigts (15 ms) n’est pas signalé, un rebond (4 ms) oui', async () => {
     const { DEFAULT_CHATTER_MS } = await import('./MouseTester')
     let s = onRelease(onPress(empty, 0, DEFAULT_CHATTER_MS), 70)
-    s = onRelease(onPress(s, 115, DEFAULT_CHATTER_MS), 180) // humain : 45 ms
+    s = onRelease(onPress(s, 85, DEFAULT_CHATTER_MS), 180) // deux doigts : 15 ms
     expect(s.chatters).toBe(0)
-    s = onRelease(onPress(s, 186, DEFAULT_CHATTER_MS), 190) // rebond : 6 ms
+    s = onRelease(onPress(s, 184, DEFAULT_CHATTER_MS), 190) // rebond : 4 ms
     expect(s.chatters).toBe(1)
   })
 })

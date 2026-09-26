@@ -26,7 +26,7 @@ respiration et couleur de chaque palier DPI.
 
 **Testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
 boutons, crans de molette, détection des doubles-clics parasites (seuil
-réglable, 20 ms par défaut : un rebond de contacteur, pas un double-clic volontaire) et mesure de la fréquence réelle en mouvement.
+réglable, 10 ms par défaut : un rebond de contacteur, pas un double-clic volontaire) et mesure de la fréquence réelle en mouvement.
 
 Deux protocoles, choisis automatiquement :
 
