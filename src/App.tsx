@@ -138,7 +138,6 @@ export default function App() {
   const [editing, setEditing] = useState(false)
   const [section, setSection] = useState<Section>('perf')
   const [dark, setDark] = useState(() => (store.get('pulsar-vak:theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')) === 'sombre')
-  const [sans, setSans] = useState(() => (store.get('pulsar-vak:police') ?? 'archivo') === 'archivo')
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
@@ -149,12 +148,11 @@ export default function App() {
   const [foreground, setForeground] = useState('')
 
   useEffect(() => {
-    store.set('pulsar-vak:police', sans ? 'archivo' : 'mono')
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
     document.body.style.background = dark ? '#121211' : '#F4F4F1'
     // Barres de défilement de la page (hors de .theme) : suivent le thème.
     document.documentElement.classList.toggle('dark', dark)
-  }, [dark, sans])
+  }, [dark])
 
   // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
   useEffect(() => {
@@ -462,7 +460,7 @@ export default function App() {
   const bibimbapOnly = view?.protocol === 'bibimbap'
 
   return (
-    <div className={`theme shell ${dark ? 'dark' : ''} ${sans ? 'sans' : ''} ${desktop ? 'framed' : ''}`}>
+    <div className={`theme shell ${dark ? 'dark' : ''} sans ${desktop ? 'framed' : ''}`}>
       <WindowBar />
       <aside className="side">
         <span className="logo brand">
@@ -489,14 +487,6 @@ export default function App() {
             <button aria-pressed={dark} onClick={() => setDark(true)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <Icon d={ICONS.moon} size={14} />
               Sombre
-            </button>
-          </div>
-          <div role="group" aria-label="Police" className="seg" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 6 }}>
-            <button aria-pressed={sans} onClick={() => setSans(true)} style={{ fontFamily: 'Archivo, sans-serif' }}>
-              Archivo
-            </button>
-            <button aria-pressed={!sans} onClick={() => setSans(false)} style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-              Mono
             </button>
           </div>
           <button className="btn tall" disabled={busy} onClick={() => readFusion(MockFeinmannDongle.demo(), true)}>
