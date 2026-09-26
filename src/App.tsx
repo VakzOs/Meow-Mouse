@@ -149,6 +149,8 @@ export default function App() {
   useEffect(() => {
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
     document.body.style.background = dark ? '#121211' : '#F4F4F1'
+    // Barres de défilement de la page (hors de .theme) : suivent le thème.
+    document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
   // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
