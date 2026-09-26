@@ -96,6 +96,21 @@ export default function Macros({ mouse, snap, ro, busy, apply }: SectionProps) {
             draft={draft}
             disabled={ro || busy}
             onChange={setDraft}
+            onDelete={async (d) => {
+              const users = snap.buttons.filter((b) => isMacroType(b.raw[0]) && b.raw[1] === d.id)
+              if (users.length) {
+                window.alert(`« ${d.name} » est affectée à : ${users.map((b) => b.label).join(', ')}. Réaffecte d'abord ce bouton (onglet Boutons).`)
+                return
+              }
+              if (!window.confirm(`Supprimer la macro n° ${d.id} « ${d.name} » de la souris ?\n\nSi un autre profil l'utilise encore, ce bouton ne fera plus rien.`)) return
+              const ok = await apply(`Suppression de « ${d.name} »`, () => mouse.deleteMacro(d.id), (s) => s)
+              if (ok) {
+                const rest = (list ?? []).filter((m) => m.id !== d.id)
+                setList(rest)
+                setMacroNames(Object.fromEntries(rest.map((m) => [m.id, m.name])))
+                setDraft(rest[0] ? { ...rest[0], saved: true } : null)
+              }
+            }}
             onWrite={async (d) => {
               let result: MacroInfo | null = null
               const ok = await apply(`Macro « ${d.name.trim()} »`, async () => (result = await mouse.writeMacro(d.id, d.name, d.events)), (s) => s)
@@ -121,10 +136,11 @@ export default function Macros({ mouse, snap, ro, busy, apply }: SectionProps) {
   )
 }
 
-function Editor({ draft, disabled, onChange, onWrite }: {
+function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
   draft: Draft
   disabled: boolean
   onChange: (d: Draft) => void
+  onDelete: (d: Draft) => void
   onWrite: (d: Draft) => void
 }) {
   const [hold, setHold] = useState(50)
@@ -295,9 +311,16 @@ function Editor({ draft, disabled, onChange, onWrite }: {
         <span className="small" style={{ color: error ? 'var(--bad)' : 'var(--muted)' }}>
           {error ?? 'Chaque écriture est relue sur la souris.'}
         </span>
-        <button className="btn inv" disabled={disabled || recording || !!error} onClick={() => onWrite(draft)}>
-          Écrire sur la souris
-        </button>
+        <div className="actions">
+          {draft.saved && (
+            <button className="btn danger" disabled={disabled || recording} onClick={() => onDelete(draft)}>
+              Supprimer
+            </button>
+          )}
+          <button className="btn inv" disabled={disabled || recording || !!error} onClick={() => onWrite(draft)}>
+            Écrire sur la souris
+          </button>
+        </div>
       </div>
     </section>
   )

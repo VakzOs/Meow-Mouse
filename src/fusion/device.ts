@@ -381,6 +381,30 @@ export class FeinmannF01 {
     return { id, name: backName, events: decodeMacro(back), bytes: back.length }
   }
 
+  /**
+   * Supprime une macro. Aucune capture de Fusion2 ne montre de suppression :
+   * on envoie la réinitialisation (06/04/02, celle qui précède chaque
+   * réécriture), puis une longueur nulle, et on vérifie par relecture de la
+   * liste que la macro n'y est plus.
+   */
+  async deleteMacro(id: number): Promise<void> {
+    checkInt('Macro', id, 1, MACRO_LIMITS.maxId)
+    await this.command({ cat: 0x06, reg: 0x04, sub: 0x02, profile: id, payload: [] })
+    await sleep(this.verifyDelayMs)
+    if (!(await this.listMacros()).includes(id)) {
+      this.log('info', `Macro ${id} supprimée par réinitialisation (vérifié)`)
+      return
+    }
+    this.log('info', `Macro ${id} toujours listée après réinitialisation : écriture d'une longueur nulle`)
+    await this.command({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id, payload: [0, 0] })
+    await sleep(this.verifyDelayMs)
+    if ((await this.listMacros()).includes(id)) {
+      const len = await this.macroLength(id)
+      throw new WriteVerifyError(`Macro ${id} toujours présente sur la souris (longueur relue : ${len} octets)`)
+    }
+    this.log('info', `Macro ${id} supprimée (vérifié)`)
+  }
+
   async activeStage(profile: number): Promise<number> {
     return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
   }
