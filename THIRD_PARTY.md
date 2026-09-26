@@ -30,3 +30,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Polices
+
+`src/fonts/` contient des sous-ensembles WOFF2 (latin, latin-ext) de :
+
+- **Archivo** (graisse 800, largeur 125 %) — Copyright 2019 The Archivo
+  Project Authors (<https://github.com/Omnibus-Type/Archivo>) ;
+- **JetBrains Mono** — Copyright 2020 The JetBrains Mono Project Authors
+  (<https://github.com/JetBrains/JetBrainsMono>).
+
+Les deux sont sous licence SIL Open Font License 1.1
+(<https://openfontlicense.org>) : utilisation, modification et redistribution
+libres, y compris embarquées dans un logiciel, sans vente séparée des polices.

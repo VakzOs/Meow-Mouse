@@ -144,10 +144,11 @@ export default function MouseTester() {
   const fmtHz = (hz: number | null) => (hz === null ? '—' : hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 1950 ? 0 : 1)} kHz` : `${Math.round(hz)} Hz`)
 
   return (
-    <section className="card tester">
-      <h2>
-        Testeur de souris <span className="muted small">(aucune connexion nécessaire : tout se passe dans la zone ci-dessous)</span>
-      </h2>
+    <section className="card" style={{ maxWidth: 1000 }}>
+      <div className="card-head" style={{ borderBottom: 'none' }}>
+        <h2>Zone de test</h2>
+        <span className="small muted">Clique, fais tourner la molette et bouge la souris ici</span>
+      </div>
 
       <div ref={zone} className="test-zone" tabIndex={0}>
         <div className="test-buttons">
@@ -200,10 +201,12 @@ export default function MouseTester() {
         </div>
       </div>
 
-      <div className="tester-footer">
-        <label className="muted small">
+      <div className="card-foot">
+        <label className="muted small" style={{ flex: 1, minWidth: 260, lineHeight: 1.6 }}>
           Double-clic parasite si l'écart relâchement → appui est inférieur à{' '}
           <input
+            className="input num"
+            style={{ width: 64, height: 28 }}
             type="number"
             min={2}
             max={100}
@@ -213,7 +216,7 @@ export default function MouseTester() {
           ms. Un rebond de contacteur dure quelques ms ; un double-clic volontaire, même à deux doigts,
           reste en général au-dessus de 10 ms. « Écart min » montre ton plus rapide.
         </label>
-        <button className="secondary" onClick={reset}>
+        <button className="btn" onClick={reset}>
           Remettre à zéro
         </button>
       </div>

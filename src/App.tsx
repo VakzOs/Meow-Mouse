@@ -1,22 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import FusionEditor from './FusionEditor'
 import MouseTester from './MouseTester'
-import ProfileBar from './ProfileBar'
-import { backupFileName, toBackup } from './fusion/backup'
+import { backupFileName, copyProfile, diffBackup, parseBackup, toBackup, type Backup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
-import { fromBibimbap, fromFusion, type MouseView, type Row } from './model'
+import { fromBibimbap, fromFusion, type MouseView } from './model'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
+import Macros from './ui/Macros'
+import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
+import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
 
 interface LogLine {
   t: number
   dir: LogDirection
   msg: string
 }
+
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'log' | 'tester'
+
+const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
+  { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, taux d’interrogation et capteur.' },
+  { id: 'btns', label: 'Boutons', icon: ICONS.btns, subtitle: 'Affectation de chaque bouton de la souris.' },
+  { id: 'led', label: 'Éclairage', icon: ICONS.led, subtitle: 'Effet, luminosité et couleur de chaque palier.' },
+  { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
+  { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
+  { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
+  { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
+]
+const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros']
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
@@ -37,17 +51,39 @@ function describeCollections(d: HIDDevice): string {
   )
 }
 
-function Rows({ rows }: { rows: Row[] }) {
-  return (
-    <dl>
-      {rows.map((r) => (
-        <div key={r.label} className="row">
-          <dt>{r.label}</dt>
-          <dd className={r.muted ? 'muted' : ''}>{r.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
+const store = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value)
+    } catch {
+      // stockage indisponible
+    }
+  },
+}
+
+const NAMES_KEY = 'pulsar-vak:noms-profils'
+const loadNames = (): Record<number, string> => {
+  try {
+    return JSON.parse(store.get(NAMES_KEY) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
+function download(name: string, data: unknown) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 export default function App() {
@@ -60,9 +96,19 @@ export default function App() {
   const closeRef = useRef<(() => Promise<void>) | null>(null)
   const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
-  const [tab, setTab] = useState<'config' | 'tester'>('config')
+  const [section, setSection] = useState<Section>('perf')
+  const [dark, setDark] = useState(() => (store.get('pulsar-vak:theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')) === 'sombre')
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [toast, setToast] = useState<Toast>(null)
+  const [writing, setWriting] = useState(false)
+  const [names, setNames] = useState(loadNames)
+  const [modal, setModal] = useState<'rename' | 'copy' | 'restore' | null>(null)
+
+  useEffect(() => {
+    store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
+    document.body.style.background = dark ? '#121211' : '#F4F4F1'
+  }, [dark])
 
   // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
   useEffect(() => {
@@ -71,6 +117,13 @@ export default function App() {
       .then((map) => setKeyboardLayout((code) => map.get(code)))
       .catch(() => {})
   }, [])
+
+  // Le message de réussite disparaît seul ; les erreurs restent affichées.
+  useEffect(() => {
+    if (toast?.kind !== 'ok') return
+    const t = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   const addLog = useCallback((dir: LogDirection, msg: string) => {
     logRef.current = [...logRef.current.slice(-1999), { t: performance.now(), dir, msg }]
@@ -112,6 +165,7 @@ export default function App() {
       }
       const snap = await mouse.readAll()
       setFusion({ mouse, snap, device, demo })
+      if (section === 'log' || section === 'tester') setSection('perf')
       return fromFusion(snap, device.productName, device.productId, demo)
     })
 
@@ -153,21 +207,23 @@ export default function App() {
     }
     if (!devices.length) return
     devices.forEach((d) => addLog('info', `${d.productName} ${hex4(d.productId)} : ${describeCollections(d)}`))
-    const fusion = devices.find(hasFusionChannel)
-    if (fusion) return readFusion(fusion, false)
-    const bibimbap = devices.find(hasConfigChannel)
-    if (bibimbap) return readBibimbap(bibimbap, false)
-    setError("Aucun canal de configuration reconnu sur cet appareil. Ouvre le journal HID et envoie-le-moi.")
+    const f = devices.find(hasFusionChannel)
+    if (f) return readFusion(f, false)
+    const b = devices.find(hasConfigChannel)
+    if (b) return readBibimbap(b, false)
+    setError('Aucun canal de configuration reconnu sur cet appareil. Exporte le diagnostic (Journal HID) et envoie-le-moi.')
+    setSection('log')
     setShowLog(true)
   }
 
-  const download = (name: string, data: unknown) => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(a.href)
+  const exportDiagnostic = () => {
+    download(`pulsar-diagnostic-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`, {
+      app: `pulsar-vak ${__APP_VERSION__}`,
+      date: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      view,
+      log: logRef.current.map((l) => `${l.t.toFixed(0).padStart(7)} ${l.dir.padEnd(5)} ${l.msg}`),
+    })
   }
 
   const saveBackup = () => {
@@ -175,26 +231,10 @@ export default function App() {
     try {
       const b = toBackup(fusion.snap, `pulsar-vak ${__APP_VERSION__}`)
       download(backupFileName(b), b)
+      setToast({ kind: 'ok', text: `Réglages du profil ${b.profile} sauvegardés dans ${backupFileName(b)}` })
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setToast({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
     }
-  }
-
-  const exportDiagnostic = () => {
-    const dump = {
-      app: `pulsar-vak ${__APP_VERSION__}`,
-      date: new Date().toISOString(),
-      userAgent: navigator.userAgent,
-      view,
-      log: logRef.current.map((l) => `${l.t.toFixed(0).padStart(7)} ${l.dir.padEnd(5)} ${l.msg}`),
-    }
-    download(`pulsar-diagnostic-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`, dump)
-  }
-
-  const supported = 'hid' in navigator
-
-  const onFusionChange = (snap: FusionSnapshot) => {
-    setFusion((f) => (f ? { ...f, snap } : f))
   }
 
   // La vue suit toujours l'état lu de la souris.
@@ -235,169 +275,432 @@ export default function App() {
     setEditing(next)
   }
 
+  const apply: Apply = async (label, write, update) => {
+    setWriting(true)
+    setToast({ kind: 'busy', text: `Écriture : ${label}…` })
+    try {
+      const v = await write()
+      setFusion((f) => (f ? { ...f, snap: update(f.snap, v) } : f))
+      setToast({ kind: 'ok', text: `${label} : enregistré et vérifié` })
+      return true
+    } catch (e) {
+      setToast({ kind: 'error', text: `${label} : ${e instanceof Error ? e.message : String(e)}` })
+      return false
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const switchProfile = async (p: number) => {
+    if (!fusion) return
+    setWriting(true)
+    setToast({ kind: 'busy', text: `Passage à « ${nameOf(p)} »…` })
+    try {
+      await fusion.mouse.switchProfile(p)
+      const snap = await fusion.mouse.readAll()
+      setFusion((f) => (f ? { ...f, snap } : f))
+      setToast({ kind: 'ok', text: `« ${nameOf(p)} » actif, réglages relus` })
+    } catch (e) {
+      setToast({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const nameOf = (p: number) => names[p]?.trim() || `Profil ${p}`
+  const rename = (p: number, name: string) => {
+    const next = { ...names, [p]: name.trim().slice(0, 24) }
+    if (!next[p]) delete next[p]
+    setNames(next)
+    store.set(NAMES_KEY, JSON.stringify(next))
+  }
+
+  const supported = 'hid' in navigator
+  const snap = fusion?.snap
+  const ro = !editing
+  const current = NAV.find((n) => n.id === section)!
+  const locked = busy || writing
+  const bibimbapOnly = view?.protocol === 'bibimbap'
+
   return (
-    <div className="app">
-      <header>
-        <div>
-          <h1>Pulsar-Vak</h1>
-          <p className="muted">Configuration de la Feinmann F01, sans logiciel à installer.</p>
+    <div className={`theme shell ${dark ? 'dark' : ''}`}>
+      <aside className="side">
+        <span className="logo brand">
+          PULSAR<span>/</span>VAK
+        </span>
+
+        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} />
+
+        <nav className="nav" aria-label="Réglages">
+          {NAV.map((n) => (
+            <button key={n.id} aria-current={section === n.id ? 'page' : undefined} onClick={() => setSection(n.id)}>
+              <Icon d={n.icon} />
+              {n.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="bottom">
+          <div role="group" aria-label="Thème" className="seg" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 6 }}>
+            <button aria-pressed={!dark} onClick={() => setDark(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Icon d={ICONS.sun} size={14} />
+              Clair
+            </button>
+            <button aria-pressed={dark} onClick={() => setDark(true)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Icon d={ICONS.moon} size={14} />
+              Sombre
+            </button>
+          </div>
+          <button className="btn tall" disabled={busy} onClick={() => readFusion(MockFeinmannDongle.demo(), true)}>
+            Mode démo
+          </button>
+          <button className="btn tall inv" disabled={!supported || busy} onClick={connect}>
+            {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
+          </button>
+          <p className="legal">
+            Projet personnel, non affilié à Pulsar Gaming Gears. Protocole Fusion repris de{' '}
+            <a href="https://github.com/packerlschupfer/pulsar-mouse-linux">pulsar-mouse-linux</a> (MIT).
+          </p>
         </div>
-        <span className={`badge ${editing ? 'edit' : ''}`}>{editing ? 'Modifications actives' : 'Lecture seule'}</span>
-      </header>
+      </aside>
 
-      <nav className="tabs">
-        <button className={tab === 'config' ? 'on' : ''} onClick={() => setTab('config')}>
-          Configuration
-        </button>
-        <button className={tab === 'tester' ? 'on' : ''} onClick={() => setTab('tester')}>
-          Testeur de souris
-        </button>
-      </nav>
-
-      {tab === 'config' && (
-        <>
-        {!supported && (
-          <div className="card warn">
-            Ce navigateur ne gère pas WebHID. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> sur ton PC.
+      <main className="main">
+        {fusion && snap && (
+          <div className="topbar">
+            <div role="group" aria-label="Profil" className="seg inline">
+              {[1, 2, 3, 4, 5, 6].map((p) => (
+                <button key={p} aria-pressed={p === snap.activeProfile} disabled={locked} onClick={() => p !== snap.activeProfile && switchProfile(p)} title={p === snap.activeProfile ? 'Profil actif' : 'Activer ce profil'}>
+                  {nameOf(p)}
+                </button>
+              ))}
+            </div>
+            <button className="btn ghost" disabled={locked} onClick={() => setModal('rename')}>
+              Renommer
+            </button>
+            <button className="btn ghost" disabled={locked || ro} onClick={() => setModal('copy')}>
+              Copier vers…
+            </button>
+            <div className="grow" />
+            <label>
+              Modifier
+              <input className="sw" type="checkbox" checked={editing} onChange={toggleEditing} disabled={locked} />
+            </label>
+            <button className="btn tall" disabled={locked || ro} onClick={() => setModal('restore')} title={ro ? 'Active « Modifier » pour restaurer' : undefined}>
+              Restaurer…
+            </button>
+            <button className="btn accent" disabled={locked} onClick={saveBackup}>
+              Sauvegarder
+            </button>
           </div>
         )}
 
-        <div className="actions">
-          <button onClick={connect} disabled={!supported || busy}>
-            {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
-          </button>
-          <button className="secondary" onClick={() => readFusion(new MockFeinmannDongle(), true)} disabled={busy}>
-            Mode démo
-          </button>
-          {fusion && (
-            <button className={editing ? 'danger' : 'secondary'} onClick={toggleEditing} disabled={busy}>
-              {editing ? 'Terminer les modifications' : 'Modifier les réglages'}
-            </button>
-          )}
-          {fusion && (
-            <button className="secondary" onClick={saveBackup} disabled={busy}>
-              Sauvegarder les réglages
-            </button>
-          )}
-          {(view || log.length > 0) && (
-            <button className="secondary" onClick={exportDiagnostic}>
-              Exporter le diagnostic
-            </button>
-          )}
+        <div className="page-head">
+          <div>
+            <h1>{current.label}</h1>
+            <p>
+              {fusion && ro && NEEDS_MOUSE.includes(section)
+                ? 'Lecture seule : rien ne sera écrit sur la souris. Active « Modifier » pour changer les réglages.'
+                : current.subtitle + (NEEDS_MOUSE.includes(section) ? ' Chaque modification est relue sur la souris.' : '')}
+            </p>
+          </div>
+          {fusion?.demo && <span className="notice">Mode démo : données simulées, aucune souris n'est lue.</span>}
         </div>
 
-        {busy && <p className="muted small">La souris répond par radio : la lecture complète prend quelques secondes.</p>}
-        {error && <div className="card error">{error}</div>}
+        {!supported && <div className="notice error">Ce navigateur ne gère pas WebHID. Ouvre cette page dans Chrome ou Edge sur ton PC.</div>}
+        {error && <div className="notice error">{error}</div>}
 
-        {view && (
+        {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? <LegacyView view={view!} /> : <Welcome busy={busy} supported={supported} onConnect={connect} onDemo={() => readFusion(MockFeinmannDongle.demo(), true)} />)}
+
+        {fusion && snap && (
           <>
-            {view.demo && <div className="card warn">Mode démo : données simulées, aucune souris n'est lue.</div>}
-            {view.warnings.length > 0 && (
-              <div className="card warn">
-                {view.warnings.map((w) => (
-                  <div key={w}>{w}</div>
-                ))}
-              </div>
-            )}
-
-            {fusion && <ProfileBar mouse={fusion.mouse} snap={fusion.snap} editing={editing} onSnap={onFusionChange} />}
-          {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
-
-            <section className="grid">
-              <div className="card">
-                <h2>Appareil</h2>
-                <Rows rows={view.identity} />
-              </div>
-
-              <div className="card">
-                <h2>Batterie</h2>
-                {view.battery ? (
-                  <>
-                    <div className="big">{view.battery.level} %</div>
-                    <div className="bar">
-                      <div style={{ width: `${Math.min(100, view.battery.level)}%` }} />
-                    </div>
-                    <p className="muted">
-                      {view.battery.voltageMv ? `${(view.battery.voltageMv / 1000).toFixed(2)} V · ` : ''}
-                      {view.battery.charging ? '⚡ en charge' : 'sur batterie'}
-                      {fusion && batteryAt && ` · lu il y a ${Math.max(0, Math.round((now - batteryAt) / 1000))} s`}
-                    </p>
-                  </>
-                ) : (
-                  <p className="muted">Non lue</p>
-                )}
-              </div>
-
-              <div className="card">
-                <h2>Capteur</h2>
-                <Rows rows={view.sensor} />
-              </div>
-
-              <div className="card">
-                <h2>Boutons, énergie et LED</h2>
-                <Rows rows={view.power} />
-              </div>
-            </section>
-
-            <section className="card">
-              <h2>
-                Paliers DPI{' '}
-                <span className="muted small">
-                  ({view.dpi.count} actifs{view.dpi.active !== null ? `, palier courant n° ${view.dpi.active + 1}` : ''})
-                </span>
-              </h2>
-              <div className="dpis">
-                {view.dpi.stages.map((d, i) => (
-                  <div key={i} className={`dpi ${i === view.dpi.active ? 'current' : ''}`}>
-                    <span className="dot" style={{ background: d.color ?? 'transparent' }} />
-                    <span className="value">{d.x === d.y ? d.x : `${d.x} × ${d.y}`}</span>
-                    <span className="muted small">n° {i + 1}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="card">
-              <h2>Affectation des boutons</h2>
-              <table>
-                <tbody>
-                  {view.buttons.map((b) => (
-                    <tr key={b.label}>
-                      <td className="muted">{b.label}</td>
-                      <td>{b.binding}</td>
-                      <td className="mono muted">{b.raw}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+            {section === 'perf' && <Performance mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'btns' && <Buttons mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'led' && <Lighting mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'power' && <Power mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'macros' && <Macros key={fusion.snap.activeProfile + (fusion.demo ? 'd' : 'r')} mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
           </>
         )}
 
-        <section className="card">
-          <h2 className="clickable" onClick={() => setShowLog(!showLog)}>
-            Journal HID {showLog ? '▾' : '▸'} <span className="muted small">({log.length} lignes)</span>
-          </h2>
-          {showLog && (
-            <pre className="log">
-              {log.map((l, i) => (
-                <div key={i} className={l.dir}>
-                  {l.dir === 'out' ? '→ ' : l.dir === 'in' ? '← ' : '· '}
-                  {l.msg}
-                </div>
-              ))}
-            </pre>
+        {section === 'log' && (
+          <section className="card w-760" style={{ maxWidth: 960 }}>
+            <div className="row" style={{ borderTop: 'none', minHeight: 60 }}>
+              <span>
+                Journal des échanges HID <span className="muted small" style={{ paddingLeft: 6 }}>{log.length} lignes</span>
+              </span>
+              <div className="inline">
+                <button className="btn" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
+                  {showLog ? 'Masquer' : 'Afficher'}
+                </button>
+                <button className="btn inv" disabled={!log.length && !view} onClick={exportDiagnostic}>
+                  Exporter le diagnostic
+                </button>
+              </div>
+            </div>
+            {showLog && (
+              <pre className="log">
+                {log.length === 0 && <span className="info">Rien pour l'instant : connecte la souris.</span>}
+                {log.map((l, i) => (
+                  <div key={i} className={l.dir}>
+                    {l.dir === 'out' ? '→ ' : l.dir === 'in' ? '← ' : '· '}
+                    {l.msg}
+                  </div>
+                ))}
+              </pre>
+            )}
+          </section>
+        )}
+
+        {section === 'tester' && <MouseTester />}
+      </main>
+
+      {toast && (
+        <div className={`toast ${toast.kind}`} role="status">
+          <b>{toast.kind === 'ok' ? '✓' : toast.kind === 'error' ? '✗' : '…'}</b>
+          <span>{toast.text}</span>
+          {toast.kind !== 'busy' && (
+            <button className="icon-btn" aria-label="Fermer" onClick={() => setToast(null)}>
+              <CloseIcon />
+            </button>
           )}
-        </section>
-        </>
+        </div>
       )}
 
-      {tab === 'tester' && <MouseTester />}
-
-      <footer className="muted small">
-        Projet personnel, non affilié à Pulsar Gaming Gears. Protocole Fusion repris de{' '}
-        <a href="https://github.com/packerlschupfer/pulsar-mouse-linux">pulsar-mouse-linux</a> (MIT).
-      </footer>
+      {modal === 'rename' && snap && (
+        <RenameModal initial={names[snap.activeProfile] ?? ''} profile={snap.activeProfile} onClose={() => setModal(null)} onSave={(n) => { rename(snap.activeProfile, n); setModal(null) }} />
+      )}
+      {modal === 'copy' && fusion && snap && (
+        <CopyModal
+          active={snap.activeProfile}
+          nameOf={nameOf}
+          onClose={() => setModal(null)}
+          onCopy={async (target) => {
+            setModal(null)
+            const ok = await apply(
+              `Copie vers « ${nameOf(target)} »`,
+              async () => (await copyProfile(fusion.mouse, snap, target, (label, i, total) => setToast({ kind: 'busy', text: total > 1 ? `Copie ${i}/${total} : ${label}` : label }))).snapshot,
+              (_s, v) => v,
+            )
+            if (ok && names[snap.activeProfile] && !names[target]) rename(target, `${nameOf(snap.activeProfile)} (copie)`)
+          }}
+        />
+      )}
+      {modal === 'restore' && fusion && snap && (
+        <RestoreModal
+          snap={snap}
+          onClose={() => setModal(null)}
+          onApply={async (b) => {
+            setModal(null)
+            const changes = diffBackup(snap, b)
+            await apply(
+              `Restauration (${changes.length} réglage${changes.length > 1 ? 's' : ''})`,
+              async () => {
+                let cur = snap
+                for (const [i, c] of changes.entries()) {
+                  setToast({ kind: 'busy', text: `Restauration ${i + 1}/${changes.length} : ${c.label}` })
+                  await c.apply(fusion.mouse, cur.activeProfile)
+                  cur = c.update(cur)
+                }
+                return cur
+              },
+              (_s, v) => v,
+            )
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function DeviceCard({ view, snap, batteryAt, now, busy }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean }) {
+  if (!view)
+    return (
+      <div className="device-card">
+        <div className="head">
+          <span className="model">{busy ? 'Lecture…' : 'Aucune souris'}</span>
+        </div>
+        <span className="small muted">Connecte la souris ou lance le mode démo.</span>
+      </div>
+    )
+  const model = view.identity.find((r) => r.label === 'Modèle')?.value ?? 'Souris Pulsar'
+  const bat = snap?.battery ?? view.battery
+  return (
+    <div className="device-card">
+      <div className="head">
+        <span className="model">{model}</span>
+        {view.demo && <span className="tag">Démo</span>}
+      </div>
+      <span className="small muted">
+        {view.productName.replace(' (simulé)', '')} · {view.protocol === 'fusion' ? 'Fusion' : 'Bibimbap'}
+      </span>
+      {bat && bat.level >= 0 ? (
+        <>
+          <div className="meter">
+            <div className="bar">
+              <div style={{ width: `${Math.min(100, bat.level)}%` }} />
+            </div>
+            <span>{bat.level} %</span>
+          </div>
+          <span className="muted" style={{ fontSize: 11 }}>
+            {bat.charging ? '⚡ En charge' : 'Sur batterie'}
+            {snap && batteryAt && ` · lu il y a ${Math.max(0, Math.round((now - batteryAt) / 1000))} s`}
+          </span>
+        </>
+      ) : (
+        <span className="muted" style={{ fontSize: 11 }}>Batterie non lue</span>
+      )}
+    </div>
+  )
+}
+
+function Welcome({ busy, supported, onConnect, onDemo }: { busy: boolean; supported: boolean; onConnect: () => void; onDemo: () => void }) {
+  return (
+    <section className="card welcome">
+      <h2>Pour commencer</h2>
+      <div className="card-pad">
+        <ol>
+          <li>Ferme Pulsar Fusion2 : un seul logiciel à la fois doit parler à la souris.</li>
+          <li>Bouge la souris pour la réveiller.</li>
+          <li>Clique sur « Connecter la souris » et choisis « Feinmann 8K Dongle ».</li>
+          <li>Active « Modifier » en haut à droite pour changer les réglages.</li>
+        </ol>
+        <div className="inline">
+          <button className="btn inv tall" disabled={busy || !supported} onClick={onConnect}>
+            Connecter la souris
+          </button>
+          <button className="btn tall" disabled={busy} onClick={onDemo}>
+            Essayer le mode démo
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Souris gérées par le protocole Bibimbap : affichage en lecture seule. */
+function LegacyView({ view }: { view: MouseView }) {
+  return (
+    <div className="grid-2">
+      {[
+        { title: 'Appareil', rows: view.identity },
+        { title: 'Capteur', rows: view.sensor },
+        { title: 'Énergie', rows: view.power },
+        { title: 'DPI', rows: view.dpi.stages.map((s, i) => ({ label: `Palier ${i + 1}${i === view.dpi.active ? ' (actif)' : ''}`, value: `${s.x}`, muted: false })) },
+      ].map((c) => (
+        <section key={c.title} className="card">
+          <h2>{c.title}</h2>
+          {c.rows.map((r) => (
+            <div key={r.label} className="row">
+              <span>{r.label}</span>
+              <span className={r.muted ? 'muted' : ''}>{r.value}</span>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function RenameModal({ initial, profile, onClose, onSave }: { initial: string; profile: number; onClose: () => void; onSave: (n: string) => void }) {
+  const [v, setV] = useState(initial)
+  return (
+    <Modal
+      title={`Renommer le profil ${profile}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>Annuler</button>
+          <button className="btn inv" onClick={() => onSave(v)}>Enregistrer</button>
+        </>
+      }
+    >
+      <p>Le nom est gardé dans ce navigateur : la souris ne stocke pas de nom de profil.</p>
+      <input className="input" autoFocus maxLength={24} value={v} placeholder={`Profil ${profile}`} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSave(v)} />
+    </Modal>
+  )
+}
+
+function CopyModal({ active, nameOf, onClose, onCopy }: { active: number; nameOf: (p: number) => string; onClose: () => void; onCopy: (t: number) => void }) {
+  const others = [1, 2, 3, 4, 5, 6].filter((p) => p !== active)
+  const [target, setTarget] = useState(others[0])
+  return (
+    <Modal
+      title={`Copier « ${nameOf(active)} »`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>Annuler</button>
+          <button className="btn inv" onClick={() => onCopy(target)}>Copier</button>
+        </>
+      }
+    >
+      <p>
+        Tous les réglages du profil cible (DPI, polling, LED, boutons…) seront remplacés, puis la souris passera sur ce profil. Seules les
+        différences sont écrites, chacune vérifiée.
+      </p>
+      <Select value={target} onChange={(v) => setTarget(Number(v))} minWidth={260} label="Profil cible">
+        {others.map((p) => (
+          <option key={p} value={p}>
+            {p} · {nameOf(p)}
+          </option>
+        ))}
+      </Select>
+    </Modal>
+  )
+}
+
+function RestoreModal({ snap, onClose, onApply }: { snap: FusionSnapshot; onClose: () => void; onApply: (b: Backup) => void }) {
+  const [backup, setBackup] = useState<Backup | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const changes = backup ? diffBackup(snap, backup) : []
+  const load = async (file: File | undefined) => {
+    setBackup(null)
+    setError(null)
+    if (!file) return
+    try {
+      setBackup(parseBackup(await file.text()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <Modal
+      title="Restaurer une sauvegarde"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>Annuler</button>
+          <button className="btn inv" disabled={!changes.length} onClick={() => backup && onApply(backup)}>
+            {changes.length ? `Appliquer ${changes.length} changement${changes.length > 1 ? 's' : ''}` : 'Appliquer'}
+          </button>
+        </>
+      }
+    >
+      <p>Choisis un fichier créé par « Sauvegarder ». Seul ce qui diffère de la souris sera écrit, puis vérifié.</p>
+      <input type="file" accept=".json,application/json" onChange={(e) => load(e.target.files?.[0])} />
+      {error && <p style={{ color: 'var(--bad)' }}>{error}</p>}
+      {backup && (
+        <>
+          <p className="small muted">
+            Sauvegarde du {new Date(backup.date).toLocaleString('fr-FR')} (profil {backup.profile})
+            {backup.profile !== snap.activeProfile && `, appliquée au profil actif (${snap.activeProfile})`}.
+          </p>
+          {changes.length === 0 ? (
+            <p style={{ color: 'var(--ok)' }}>Identique aux réglages actuels : rien à faire.</p>
+          ) : (
+            <table className="diff-table">
+              <tbody>
+                {changes.map((c) => (
+                  <tr key={c.label}>
+                    <td>{c.label}</td>
+                    <td className="muted">{c.from}</td>
+                    <td>→ {c.to}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </Modal>
   )
 }

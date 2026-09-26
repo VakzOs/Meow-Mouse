@@ -1,5 +1,5 @@
 import type { FeinmannF01, FusionSnapshot } from './device'
-import { BUTTONS, LED_EFFECTS, LIMITS, LOCKED_BUTTON, POLLING_TO_BYTE, buttonTitle, describeBinding, isValidBinding, type Binding } from './protocol'
+import { BUTTONS, LED_EFFECTS, LIMITS, LOCKED_BUTTON, POLLING_TO_BYTE, buttonTitle, describe, isValidBinding, type Binding } from './protocol'
 
 // Sauvegarde des réglages d'un profil dans un fichier JSON, et restauration
 // avec aperçu des différences (réglages, LED, couleurs et boutons).
@@ -31,7 +31,7 @@ export interface Backup {
   extra?: {
     colors: (string | null)[]
     led: FusionSnapshot['led']
-    buttons: { id: number; label: string; raw: [number, number, number] }[]
+    buttons: { id: number; label: string; raw: Binding }[]
   }
 }
 
@@ -277,7 +277,7 @@ export function diffBackup(cur: FusionSnapshot, b: Backup): Change[] {
     const known = BUTTONS.find((x) => x.id === saved.id)
     const current = cur.buttons.find((x) => x.id === saved.id)
     if (!known || !current || current.raw.join(':') === saved.raw.join(':')) continue
-    const to = describeBinding(...saved.raw)
+    const to = describe(saved.raw)
     changes.push({
       label: buttonTitle(known.label), from: current.binding, to,
       apply: (m, p) => m.setButton(saved.id, saved.raw, p),
