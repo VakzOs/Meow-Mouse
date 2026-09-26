@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop, profileFor, type AutoConfig, type OpenWindow } from '../desktop'
-import { CloseIcon, Select } from './common'
+import { CloseIcon, Hint, Select } from './common'
 
 /** Profils automatiques selon le programme au premier plan (application de bureau). */
 export default function Games({ config, onChange, foreground, activeProfile, nameOf }: {
@@ -51,7 +51,10 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
           <input className="sw" type="checkbox" aria-label="Profils automatiques" checked={config.enabled} onChange={(e) => onChange({ ...config, enabled: e.target.checked })} />
         </div>
         <div className="row">
-          <span>Hors jeu</span>
+          <span>
+            Hors jeu
+            <Hint text="Profil activé quand aucun jeu de la liste n'est au premier plan. « Ne rien changer » laisse le profil en cours." />
+          </span>
           <Select value={config.defaultProfile} label="Profil hors jeu" minWidth={220} onChange={(v) => onChange({ ...config, defaultProfile: Number(v) })}>
             <option value={0}>Ne rien changer</option>
             {profiles.map((p) => (

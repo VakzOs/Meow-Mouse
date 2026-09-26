@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MACRO_LIMITS, MACRO_MODES, encodeMacro, type MacroEvent, type MacroMode } from '../fusion/macro'
 import { BUTTONS, CODE_TO_HID, LOCKED_BUTTON, buttonTitle, describe, hidKeyName, isMacroType, setMacroNames, type Binding } from '../fusion/protocol'
-import { CloseIcon, Segmented, Select } from './common'
+import { CloseIcon, Hint, Segmented, Select } from './common'
 import type { SectionProps } from './sections'
 import { desktop } from '../desktop'
 
@@ -362,7 +362,10 @@ function Assign({ macro, mouse, snap, ro, busy, apply }: SectionProps & { macro:
         </Select>
       </div>
       <div className="row">
-        <label>Lecture</label>
+        <label>
+          Lecture
+          <Hint text="N fois : la macro se joue le nombre de fois choisi à chaque appui. Tant qu'appuyé : en boucle tant que tu tiens le bouton. Jusqu'au prochain appui : un appui démarre, le suivant arrête. C'est la souris qui la joue, même sans l'appli." />
+        </label>
         <Segmented
           label="Mode de lecture"
           options={(Object.keys(MACRO_MODES) as unknown as MacroMode[]).map((m) => ({ value: Number(m) as MacroMode, label: MACRO_MODES[m] }))}

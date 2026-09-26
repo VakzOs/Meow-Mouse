@@ -292,13 +292,17 @@ export class FeinmannF01 {
    * Réaffecte un bouton. Le clic gauche est verrouillé. Si la relecture ne
    * correspond pas, l'ancienne affectation est réécrite.
    */
-  async setButton(id: number, binding: Binding, profile: number): Promise<Binding> {
+  /** Garde-fou : le clic gauche ne peut être réaffecté qu'après déverrouillage explicite. */
+  leftClickUnlocked = false
+
+  /** `emergency` : remise d'usine d'urgence, autorisée hors mode Modifier. */
+  async setButton(id: number, binding: Binding, profile: number, emergency = false): Promise<Binding> {
     checkProfile(profile)
     const known = BUTTONS.find((b) => b.id === id)
     if (!known) throw new RangeError(`Bouton inconnu : ${id}`)
     if (!isValidBinding(binding)) throw new RangeError(`Affectation non reconnue : ${binding.join(':')}`)
-    if (id === LOCKED_BUTTON && binding.join(':') !== DEFAULT_BINDINGS[LOCKED_BUTTON].join(':'))
-      throw new RangeError('Le clic gauche ne peut pas être réaffecté (garde-fou)')
+    if (id === LOCKED_BUTTON && !this.leftClickUnlocked && binding.join(':') !== DEFAULT_BINDINGS[LOCKED_BUTTON].join(':'))
+      throw new RangeError('Le clic gauche est verrouillé (garde-fou) : déverrouille-le dans la page Boutons')
     const previous = await this.button(id, profile)
     try {
       return await this.writeVerified(
@@ -306,12 +310,32 @@ export class FeinmannF01 {
         { cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...binding] },
         () => this.button(id, profile),
         [...binding] as Binding,
+        emergency,
       )
     } catch (e) {
       // Remet l'affectation d'origine, puis signale l'échec.
-      await this.command({ cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...previous] }).catch(() => {})
+      await this.command({ cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...previous] }, emergency).catch(() => {})
       throw e
     }
+  }
+
+  /**
+   * Remise d'usine d'urgence (Ctrl + Alt + Maj + R) : tous les boutons du
+   * profil, y compris le clic gauche, même hors mode Modifier. Renvoie le
+   * nombre de boutons rétablis.
+   */
+  async emergencyResetButtons(profile: number): Promise<number> {
+    let n = 0
+    for (const b of BUTTONS) {
+      const def = DEFAULT_BINDINGS[b.id]
+      if (!def) continue
+      const cur = await this.button(b.id, profile)
+      if (cur.join(':') === def.join(':')) continue
+      await this.setButton(b.id, def, profile, true)
+      n++
+    }
+    this.log('info', `Remise d'usine d'urgence : ${n} bouton(s) rétabli(s) sur le profil ${profile}`)
+    return n
   }
 
   // ── Macros (catégorie 0x06 ; l'octet 6 porte le numéro de macro) ──

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   onForeground: on('foreground'),
   onTrayProfile: on('tray-profile'),
   onConfig: on('config'),
+  onEmergencyReset: on('emergency-reset'),
   window: {
     minimize: () => ipcRenderer.send('win:minimize'),
     toggleMaximize: () => ipcRenderer.send('win:maximize'),
