@@ -62,6 +62,7 @@ export function encodeMacro(events: MacroEvent[]): Uint8Array {
   // Une touche jamais relâchée resterait « bloquée » sur le PC : refusé.
   if (held.size) throw new MacroError('Une ou plusieurs touches ne sont jamais relâchées')
   if (!out.length) throw new MacroError('Macro vide')
+  if (!events.some((e) => e.kind === 'down')) throw new MacroError('Macro sans touche : ajoute au moins une touche')
   if (out.length > MACRO_LIMITS.maxBytes) throw new MacroError(`Macro trop longue (${out.length} octets, max ${MACRO_LIMITS.maxBytes})`)
   return Uint8Array.from(out)
 }
