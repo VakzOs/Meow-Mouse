@@ -4,9 +4,9 @@
 # sur les machines GitHub.
 name: Application Windows
 
+# Lancement manuel seulement : le budget Actions du compte est à 0 $, les
+# constructions se font sur le PC avec construire-windows.bat.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,6 @@ jobs:
         run: npm run dist:win
 
       - name: Publier la release
-        if: github.ref == 'refs/heads/main'
         run: |
           VERSION=$(node -p "require('./package.json').version")
           if gh release view "v$VERSION" >/dev/null 2>&1; then
