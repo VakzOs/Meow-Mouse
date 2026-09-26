@@ -187,7 +187,13 @@ export class MockFeinmannDongle implements FeatureHidLike {
         r[6] = ids.length
         break
       }
-      case '6:3:6': { const m = this.macros.get(q[6]); put(7, (m?.length ?? 0) >> 8, (m?.length ?? 0) & 0xff); break }
+      case '6:3:6': {
+        // Comme la vraie souris : aucune réponse pour un emplacement vide.
+        const m = this.macros.get(q[6])
+        if (!m?.length) { r[0] = 0x02; break }
+        put(7, m.length >> 8, m.length & 0xff)
+        break
+      }
       case '6:6:' + q[3]: {
         const m = this.macros.get(q[6])
         const off = (q[7] << 8) | q[8]

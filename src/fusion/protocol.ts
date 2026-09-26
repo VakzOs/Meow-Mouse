@@ -25,6 +25,8 @@ export interface FusionQuery {
   expectEcho?: number
   /** Ne pas écrire l'échange dans le journal (lectures périodiques). */
   quiet?: boolean
+  /** Délai d'attente propre à cette lecture (ms). */
+  timeoutMs?: number
 }
 
 /** Somme des octets 0..61, en uint16 little-endian dans les octets 62..63. */

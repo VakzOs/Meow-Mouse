@@ -118,7 +118,7 @@ export class FeinmannF01 {
     if (!q.quiet) this.log('out', toHex(frame.subarray(0, 16)) + ' … ' + toHex(frame.subarray(62)))
     await this.device.sendFeatureReport(FUSION_REPORT_ID, frame)
     await sleep(this.initialDelayMs)
-    const deadline = performance.now() + this.timeoutMs
+    const deadline = performance.now() + (q.timeoutMs ?? this.timeoutMs)
     let last: Uint8Array | null = null
     while (performance.now() < deadline) {
       const resp = normalizeFeatureReply(await this.device.receiveFeatureReport(FUSION_REPORT_ID))
@@ -323,9 +323,25 @@ export class FeinmannF01 {
    * une longueur non nulle = macro présente.
    */
   async listMacros(): Promise<number[]> {
+    const count = await this.macroCount()
     const ids: number[] = []
-    for (let id = 1; id <= MACRO_LIMITS.maxId; id++) if ((await this.macroLength(id)) > 0) ids.push(id)
+    for (let id = 1; id <= MACRO_LIMITS.maxId; id++) if ((await this.slotLength(id)) > 0) ids.push(id)
+    this.log('info', `Macros trouvées : ${ids.join(', ') || 'aucune'} (la souris en annonce ${count})`)
     return ids
+  }
+
+  /**
+   * Longueur de la macro n, ou 0 si l'emplacement est vide : la souris ne
+   * répond pas à 06/83/06 pour un emplacement vide (vu en réel, v0.9.2).
+   */
+  async slotLength(id: number): Promise<number> {
+    try {
+      const r = await this.query({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id, timeoutMs: 250 })
+      return (r[7] << 8) | r[8]
+    } catch (e) {
+      if (e instanceof FusionTimeoutError) return 0
+      throw e
+    }
   }
 
   /** Nombre de macros annoncé par la souris (06/82/38, octet 6), pour le diagnostic. */
@@ -401,14 +417,14 @@ export class FeinmannF01 {
     checkInt('Macro', id, 1, MACRO_LIMITS.maxId)
     await this.command({ cat: 0x06, reg: 0x04, sub: 0x02, profile: id, payload: [] })
     await sleep(this.verifyDelayMs)
-    if ((await this.macroLength(id)) === 0) {
+    if ((await this.slotLength(id)) === 0) {
       this.log('info', `Macro ${id} supprimée par réinitialisation (vérifié, ${await this.macroCount()} macro(s) annoncée(s))`)
       return
     }
     this.log('info', `Macro ${id} toujours présente après réinitialisation : écriture d'une longueur nulle`)
     await this.command({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id, payload: [0, 0] })
     await sleep(this.verifyDelayMs)
-    const len = await this.macroLength(id)
+    const len = await this.slotLength(id)
     if (len !== 0) throw new WriteVerifyError(`Macro ${id} toujours présente sur la souris (longueur relue : ${len} octets)`)
     this.log('info', `Macro ${id} supprimée (vérifié, ${await this.macroCount()} macro(s) annoncée(s))`)
   }
