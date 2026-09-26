@@ -1,5 +1,6 @@
 import type { FeatureHidLike } from './device'
 import { FUSION_REPORT_SIZE, fusionChecksum } from './protocol'
+import { encodeMacro, encodeName, keyStroke } from './macro'
 
 function defaultState() {
   return {
@@ -91,13 +92,39 @@ export class MockFeinmannDongle implements FeatureHidLike {
   /** Écritures reçues (catégorie, registre, sous-registre, profil, données). */
   readonly writes: Uint8Array[] = []
 
+  /** Macros stockées (numéro → flux et nom). */
+  readonly macros = new Map<number, { data: number[]; name: number[]; length: number }>()
+
+  /** Souris du mode démo : une macro « TEST » déjà enregistrée. */
+  static demo(): MockFeinmannDongle {
+    const d = new MockFeinmannDongle()
+    const data = [...encodeMacro([0x17, 0x08, 0x16, 0x17].flatMap((k) => keyStroke(k, 100, 101)))]
+    d.macros.set(1, { data, name: [...encodeName('TEST')], length: data.length })
+    return d
+  }
+
+  private macroFor(id: number) {
+    let m = this.macros.get(id)
+    if (!m) this.macros.set(id, (m = { data: [], name: [], length: 0 }))
+    return m
+  }
+
   private applyWrite(q: Uint8Array) {
     const s = this.stateFor(q[6])
     this.writes.push(q)
     const key = `${q[1]}:${q[2]}:${q[3]}`
     const d = q.subarray(7)
+    if (q[1] === 6 && q[2] === 6) {
+      const m = this.macroFor(q[6])
+      const off = (q[7] << 8) | q[8]
+      Array.from(q.subarray(12, 12 + q[3] - 6)).forEach((b, i) => (m.data[off + i] = b))
+      return
+    }
     switch (key) {
       case '2:6:1': if (q[6] >= 1 && q[6] <= 6) this.profile = q[6]; break
+      case '6:4:2': this.macros.set(q[6], { data: [], name: [], length: 0 }); break
+      case '6:3:6': this.macroFor(q[6]).length = (q[7] << 8) | q[8]; break
+      case '6:5:58': this.macroFor(q[6]).name = Array.from(q.subarray(12, 12 + ((q[9] << 8) | q[10]))); break
       case '1:9:2': s.polling = d[0]; break
       case '4:3:3': s.debounce = d[0]; break
       case '7:5:2': s.motionSync = d[0]; break
@@ -108,7 +135,7 @@ export class MockFeinmannDongle implements FeatureHidLike {
       case '7:2:3': s.lod = d[1]; break
       case '5:1:2': s.activeStage = d[0]; break
       case '5:5:5': s.colors[d[0] - 1] = [d[1], d[2], d[3]]; break
-      case '4:1:6': s.buttons[d[0]] = [d[1], d[2], d[3]]; break
+      case '4:1:6': s.buttons[d[0]] = d[1] >= 4 && d[1] <= 6 ? [d[1], d[2], d[3], d[4]] : [d[1], d[2], d[3]]; break
       case '3:3:3': s.brightness = d[1]; break
       case '3:4:15': s.effect = d[1]; s.speedRaw = d[4]; break
       case '5:4:33': {
@@ -154,6 +181,20 @@ export class MockFeinmannDongle implements FeatureHidLike {
       case '3:3:3': put(8, s.brightness); break
       case '3:4:15': put(8, s.effect); put(11, s.speedRaw); break
       case '4:1:6': put(8, ...(s.buttons[q[7]] ?? [0, 0, 0])); break
+      case '6:2:56': {
+        const ids = [...this.macros.keys()].filter((id) => this.macros.get(id)!.length > 0).sort()
+        r[6] = ids.length
+        put(12, ...ids)
+        break
+      }
+      case '6:3:6': { const m = this.macros.get(q[6]); put(7, (m?.length ?? 0) >> 8, (m?.length ?? 0) & 0xff); break }
+      case '6:6:' + q[3]: {
+        const m = this.macros.get(q[6])
+        const off = (q[7] << 8) | q[8]
+        put(12, ...(m?.data.slice(off, off + q[3] - 6) ?? []))
+        break
+      }
+      case '6:5:58': { const m = this.macros.get(q[6]); const n = m?.name ?? []; put(9, n.length >> 8, n.length & 0xff); put(12, ...n); break }
       default: r[0] = 0x02 // jamais de réponse
     }
     const sum = fusionChecksum(r)

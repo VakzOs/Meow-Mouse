@@ -142,7 +142,18 @@ const MODIFIERS: [number, string][] = [
   [0x10, 'Ctrl D'], [0x20, 'Maj D'], [0x40, 'AltGr'], [0x80, 'Win D'],
 ]
 
-export type Binding = [type: number, a1: number, a2: number]
+/** [type, a1, a2] ; les macros (types 4 à 6) ont un 4ᵉ octet : le nombre de répétitions. */
+export type Binding = [type: number, a1: number, a2: number] | [type: number, a1: number, a2: number, a3: number]
+
+/** Types de fonction « macro » : 4 = N fois, 5 = tant qu'appuyé, 6 = jusqu'au prochain appui. */
+export const MACRO_TYPES = [4, 5, 6] as const
+export const isMacroType = (type: number) => type === 4 || type === 5 || type === 6
+
+/** Noms des macros (lus sur la souris) pour les libellés. */
+let macroNames: Record<number, string> = {}
+export function setMacroNames(names: Record<number, string>) {
+  macroNames = names
+}
 
 /** Affectations d'usine de la F01 (relevées sur une vraie souris). */
 export const DEFAULT_BINDINGS: Record<number, Binding> = {
@@ -168,9 +179,17 @@ export const BINDING_CHOICES: { group: string; items: { label: string; binding: 
 ]
 
 /** Affectation reconnue et sans risque d'être mal interprétée par le firmware ? */
-export function isValidBinding([type, a1, a2]: Binding): boolean {
+export function isValidBinding(binding: Binding): boolean {
+  const [type, a1, a2] = binding
+  const a3 = binding[3] ?? 0
   const byte = (v: number) => Number.isInteger(v) && v >= 0 && v <= 255
-  if (![type, a1, a2].every(byte)) return false
+  if (![type, a1, a2, a3].every(byte)) return false
+  if (isMacroType(type)) {
+    // a1 = numéro de macro, a2 = 0, a3 = répétitions (type 4) ou 0.
+    if (binding.length !== 4 || a1 < 1 || a1 > 8 || a2 !== 0) return false
+    return type === 4 ? a3 >= 1 : a3 === 0
+  }
+  if (binding.length !== 3) return false
   if (type === 2) return a2 in HID_TO_CODE && (a1 & 0xff) === a1
   return BINDING_CHOICES.some((g) => g.items.some((i) => i.binding[0] === type && i.binding[1] === a1 && i.binding[2] === a2))
 }
@@ -223,8 +242,17 @@ export function hidKeyName(usage: number): string {
   return code
 }
 
-/** Décrit une affectation de bouton (type, a1, a2). */
-export function describeBinding(type: number, a1: number, a2: number): string {
+/** Décrit une affectation (forme tableau). */
+export function describe(b: Binding): string {
+  return describeBinding(b[0], b[1], b[2], b[3] ?? 0)
+}
+
+/** Décrit une affectation de bouton (type, a1, a2[, a3]). */
+export function describeBinding(type: number, a1: number, a2: number, a3 = 0): string {
+  if (isMacroType(type)) {
+    const name = macroNames[a1] ? `« ${macroNames[a1]} »` : `n° ${a1}`
+    return type === 4 ? `Macro ${name} ×${a3}` : type === 5 ? `Macro ${name} tant qu'appuyé` : `Macro ${name} jusqu'au prochain appui`
+  }
   switch (type) {
     case 0x00:
       return 'Désactivé'

@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.7 — profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
+**v0.8 — nouvelle interface, macros, profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -33,6 +33,16 @@ autre (écriture des seules différences, chacune vérifiée).
 
 **LED** : effet (éteint, fixe, respiration), luminosité, vitesse de
 respiration et couleur de chaque palier DPI.
+
+**Macros** : jusqu'à 8 macros stockées dans la souris. Enregistrement au
+clavier (délais réels ou durée d'appui / intervalle fixes), édition des
+événements et des attentes, écriture relue octet par octet. Affectation à un
+bouton en 3 modes : N fois, tant que le bouton est appuyé, jusqu'au prochain
+appui.
+
+**Interface** : barre latérale (souris, batterie, sections), onglets des 6
+profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
+JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 
 **Testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
 boutons, crans de molette, détection des doubles-clics parasites (seuil
@@ -64,8 +74,8 @@ logiciel à la fois doit lui parler.
 | 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
-| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros | en cours |
-| 5 | Profils nommés et copie ✅ (validés en réel) · macros · profils par jeu automatiques | en cours |
+| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros ✅ (à valider en réel) | en cours |
+| 5 | Profils nommés et copie ✅ (validés en réel) · profils par jeu automatiques | en cours |
 | 6 | PWA, hébergement | |
 
 ## Structure
@@ -74,8 +84,11 @@ logiciel à la fois doit lui parler.
 src/fusion/                protocole Fusion (dongle 3710:5404) : trames, pilote, simulateur
 src/protocol/              protocole Bibimbap (report ID 8)
 src/model.ts               vue commune aux deux protocoles
-src/FusionEditor.tsx       édition des réglages (protocole Fusion)
+src/fusion/macro.ts        encodage des macros (catégorie 0x06)
+src/ui/sections.tsx        Performance, Boutons, Éclairage, Énergie
+src/ui/Macros.tsx          éditeur et affectation des macros
+src/ui/common.tsx          composants (sélecteurs, curseurs, fenêtres)
 src/MouseTester.tsx        testeur de boutons, molette et polling
-src/ProfileBar.tsx         profils : choix, noms, copie
-src/App.tsx                interface
+src/App.tsx                interface : barre latérale, profils, fenêtres
+src/fonts/                 polices embarquées (OFL)
 ```

@@ -1,4 +1,5 @@
 import type { Logger } from '../protocol/device'
+import { MACRO_LIMITS, MacroError, decodeMacro, decodeName, encodeMacro, encodeName, type MacroEvent } from './macro'
 import { toHex } from '../protocol/frame'
 import {
   BUTTONS,
@@ -9,13 +10,14 @@ import {
   LIMITS,
   LOCKED_BUTTON,
   buttonTitle,
+  isMacroType,
   isValidBinding,
   type Binding,
   POLLING_FROM_BYTE,
   POLLING_TO_BYTE,
   buildReadFrame,
   buildWriteFrame,
-  describeBinding,
+  describe,
   le16,
   normalizeFeatureReply,
   replyMatches,
@@ -66,7 +68,7 @@ export interface FusionSnapshot {
   dpi: { active: number; count: number; stages: { x: number; y: number; color: string | null }[] }
   /** effectCode : 0 éteint, 1 fixe, 2 respiration (-1 si non lu). */
   led: { effect: string; effectCode: number; brightness: number; breatheSpeed: number }
-  buttons: { id: number; label: string; binding: string; raw: [number, number, number] }[]
+  buttons: { id: number; label: string; binding: string; raw: Binding }[]
   /** Réglages qui n'ont pas répondu. */
   errors: string[]
 }
@@ -312,6 +314,73 @@ export class FeinmannF01 {
     }
   }
 
+  // ── Macros (catégorie 0x06 ; l'octet 6 porte le numéro de macro) ──
+
+  /** Numéros des macros enregistrées. */
+  async listMacros(): Promise<number[]> {
+    const r = await this.query({ cat: 0x06, reg: 0x02, sub: 0x38, profile: 0 })
+    const count = Math.min(r[6], MACRO_LIMITS.maxId)
+    return Array.from(r.subarray(12, 12 + count)).filter((id) => id >= 1 && id <= MACRO_LIMITS.maxId)
+  }
+
+  async macroLength(id: number): Promise<number> {
+    const r = await this.query({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id })
+    return (r[7] << 8) | r[8]
+  }
+
+  async macroName(id: number): Promise<string> {
+    const r = await this.query({ cat: 0x06, reg: 0x05, sub: 0x3a, profile: id, payload: [0, 0, 0, 0] })
+    const len = Math.min((r[9] << 8) | r[10], 50)
+    return decodeName(r.subarray(12, 12 + len))
+  }
+
+  async macroBytes(id: number): Promise<Uint8Array> {
+    const total = await this.macroLength(id)
+    if (total > 1024) throw new MacroError(`Longueur de macro invalide : ${total}`)
+    const out = new Uint8Array(total)
+    for (let off = 0; off < total; off += MACRO_LIMITS.chunk) {
+      const n = Math.min(MACRO_LIMITS.chunk, total - off)
+      const r = await this.query({ cat: 0x06, reg: 0x06, sub: 6 + n, profile: id, payload: [off >> 8, off & 0xff] })
+      if (((r[7] << 8) | r[8]) !== off) throw new MacroError(`Bloc de macro inattendu (position ${off})`)
+      out.set(r.subarray(12, 12 + n), off)
+    }
+    return out
+  }
+
+  async readMacro(id: number): Promise<{ id: number; name: string; events: MacroEvent[]; bytes: number }> {
+    checkInt('Macro', id, 1, MACRO_LIMITS.maxId)
+    const bytes = await this.macroBytes(id)
+    return { id, name: await this.macroName(id), events: decodeMacro(bytes), bytes: bytes.length }
+  }
+
+  /**
+   * Écrit une macro comme Fusion2 : réinitialisation, longueur, blocs de
+   * données, nom ; puis relit tout et compare.
+   */
+  async writeMacro(id: number, name: string, events: MacroEvent[]): Promise<{ id: number; name: string; events: MacroEvent[]; bytes: number }> {
+    checkInt('Macro', id, 1, MACRO_LIMITS.maxId)
+    const data = encodeMacro(events)
+    const nameBytes = encodeName(name)
+    await this.command({ cat: 0x06, reg: 0x04, sub: 0x02, profile: id, payload: [] })
+    await this.command({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id, payload: [data.length >> 8, data.length & 0xff] })
+    for (let off = 0; off < data.length; off += MACRO_LIMITS.chunk) {
+      const chunk = data.subarray(off, off + MACRO_LIMITS.chunk)
+      await this.command({ cat: 0x06, reg: 0x06, sub: 6 + chunk.length, profile: id, payload: [off >> 8, off & 0xff, 0, 0, 0, ...chunk] })
+    }
+    await this.command({
+      cat: 0x06, reg: 0x05, sub: 0x3a, profile: id,
+      payload: [0, 0, nameBytes.length >> 8, nameBytes.length & 0xff, 0, ...nameBytes],
+    })
+    await sleep(this.verifyDelayMs)
+    const back = await this.macroBytes(id)
+    const same = back.length === data.length && back.every((b, i) => b === data[i])
+    if (!same) throw new WriteVerifyError(`Macro ${id} : le contenu relu ne correspond pas`)
+    const backName = await this.macroName(id)
+    if (backName !== name.trim()) throw new WriteVerifyError(`Macro ${id} : nom relu « ${backName} »`)
+    this.log('info', `Macro ${id} « ${backName} » = ${data.length} octets (vérifié)`)
+    return { id, name: backName, events: decodeMacro(back), bytes: back.length }
+  }
+
   async activeStage(profile: number): Promise<number> {
     return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
   }
@@ -399,7 +468,7 @@ export class FeinmannF01 {
 
   async button(id: number, profile: number): Promise<Binding> {
     const r = await this.query({ cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, 0xff], expectEcho: id })
-    return [r[8], r[9], r[10]]
+    return isMacroType(r[8]) ? [r[8], r[9], r[10], r[11]] : [r[8], r[9], r[10]]
   }
 
   /** Lit tout ce qui est connu. Un réglage qui échoue n'arrête pas la lecture. */
@@ -428,7 +497,7 @@ export class FeinmannF01 {
     const buttons = []
     for (const b of BUTTONS) {
       const raw = await safe(buttonTitle(b.label), () => this.button(b.id, p), null)
-      if (raw) buttons.push({ id: b.id, label: b.label, binding: describeBinding(...raw), raw })
+      if (raw) buttons.push({ id: b.id, label: b.label, binding: describe(raw), raw })
     }
     return {
       activeProfile,

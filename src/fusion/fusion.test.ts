@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FeinmannF01, FusionTimeoutError, WriteVerifyError, hasFusionChannel } from './device'
 import { MockFeinmannDongle } from './mock'
+import { describe as describeB } from './protocol'
 import { buildReadFrame, buildWriteFrame, describeBinding, fusionChecksum, normalizeFeatureReply, replyMatches } from './protocol'
 
 function fastMouse(dev = new MockFeinmannDongle()) {
@@ -160,7 +161,7 @@ describe('réponses réelles de la F01', () => {
     expect(await replay(REAL.debounce).debounceMs()).toBe(3)
     expect(await replay(REAL.lod).lodMm(1)).toBe(1)
     expect(await replay(REAL.sleep).powerSavingSeconds()).toBe(900)
-    expect(describeBinding(...(await replay(REAL.button).button(0x0b, 1)))).toBe('DPI en boucle')
+    expect(describeB(await replay(REAL.button).button(0x0b, 1))).toBe('DPI en boucle')
   })
 })
 
