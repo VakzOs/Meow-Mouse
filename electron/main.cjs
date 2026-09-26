@@ -291,7 +291,7 @@ function updateTray() {
       {
         label: 'Lancer au démarrage de Windows',
         type: 'checkbox',
-        checked: app.getLoginItemSettings().openAtLogin,
+        checked: autoStartEnabled(),
         click: (item) => setAutoStart(item.checked),
       },
       { type: 'separator' },
@@ -309,8 +309,18 @@ function updateTray() {
   )
 }
 
+// Windows ne retrouve l'entrée de démarrage que avec le même exécutable ET les mêmes arguments.
+const LOGIN_ITEM = { path: process.execPath, args: [HIDDEN_ARG] }
+
+function autoStartEnabled() {
+  const s = app.getLoginItemSettings(LOGIN_ITEM)
+  // Désactivée dans le Gestionnaire des tâches (onglet Démarrage) : considérée comme non active.
+  return s.openAtLogin && s.executableWillLaunchAtLogin !== false
+}
+
 function setAutoStart(on) {
-  app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN_ARG] })
+  // enabled : réactive aussi l'entrée si elle a été coupée dans le Gestionnaire des tâches.
+  app.setLoginItemSettings({ ...LOGIN_ITEM, openAtLogin: on, enabled: on })
   updateTray()
 }
 
@@ -349,7 +359,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('windows:list', () => listWindows())
   ipcMain.handle('foreground:get', () => foreground)
-  ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('autostart:get', () => autoStartEnabled())
   ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
   ipcMain.handle('firmware:info', async () => ({ dongle: await dongleVersion(), fusion2: await findFusion2() }))
   ipcMain.handle('firmware:openFusion2', async () => {
