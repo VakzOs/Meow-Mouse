@@ -1,0 +1,161 @@
+import { Addr, KeyType, MouseButton } from './constants'
+import { blockChecksum } from './frame'
+
+// Décodage de l'image mémoire de configuration. Les réglages simples sont
+// stockés en paires [valeur, 0x55 - valeur] : une paire invalide signifie
+// « non initialisé » ou « non supporté par ce firmware ».
+
+export interface Setting {
+  value: number
+  valid: boolean
+}
+
+export function readSetting(flash: Uint8Array, addr: number): Setting {
+  const value = flash[addr]
+  return { value, valid: ((value + flash[addr + 1]) & 0xff) === 0x55 }
+}
+
+/** Polling (Hz) à partir de l'octet stocké : 1,2,4,8 → 1000..125 ; 16,32,64 → 2000..8000. */
+export function decodeReportRate(raw: number): number {
+  if (raw === 0 || raw === 0xff) return 0
+  return raw >= 16 ? (raw / 16) * 2000 : 1000 / raw
+}
+
+export function encodeReportRate(hz: number): number {
+  return hz <= 1000 ? 1000 / hz : (hz / 2000) * 16
+}
+
+// Capteur PAW3955 (Feinmann F01) : plages définies dans sensor.json de Bibimbap.
+//   50..42000 par pas de 1 (DPIex = 0) ; 42002..84000 par pas de 2 (DPIex = 0x11).
+// Valeur brute sur 18 bits = dpi / multiplicateur - 1.
+
+function decode3955Axis(raw: number, ex: number): number {
+  let dpi = raw + 1
+  if (ex & 2) dpi *= 2
+  if (ex & 1) dpi *= 2
+  return dpi
+}
+
+export interface DpiStage {
+  x: number
+  y: number
+  color: string
+  valid: boolean
+}
+
+/** Bloc DPI 3955 : [xLo, xMid, yLo, yMid, drapeaux, checksum]. */
+export function decode3955Stage(block: ArrayLike<number>): { x: number; y: number; valid: boolean } {
+  const flags = block[4]
+  const xRaw = block[0] | (block[1] << 8) | (((flags >> 2) & 3) << 16)
+  const yRaw = block[2] | (block[3] << 8) | (((flags >> 6) & 3) << 16)
+  return {
+    x: decode3955Axis(xRaw, flags & 3),
+    y: decode3955Axis(yRaw, (flags >> 4) & 3),
+    valid: blockChecksum(block) === block[5],
+  }
+}
+
+export function encode3955Stage(x: number, y: number): Uint8Array {
+  const axis = (dpi: number) => {
+    if (dpi < 50 || dpi > 84000) throw new Error(`DPI hors plage : ${dpi}`)
+    if (dpi > 42000) {
+      if (dpi % 2) throw new Error(`Au-delà de 42000, le DPI doit être pair : ${dpi}`)
+      return { raw: dpi / 2 - 1, ex: 1 }
+    }
+    return { raw: dpi - 1, ex: 0 }
+  }
+  const ax = axis(x)
+  const ay = axis(y)
+  const b = new Uint8Array(6)
+  b[0] = ax.raw & 0xff
+  b[1] = (ax.raw >> 8) & 0xff
+  b[2] = ay.raw & 0xff
+  b[3] = (ay.raw >> 8) & 0xff
+  b[4] = ((ax.raw >> 16) << 2) | ((ay.raw >> 16) << 6) | ax.ex | (ay.ex << 4)
+  b[5] = blockChecksum(b)
+  return b
+}
+
+export function rgb(flash: Uint8Array, addr: number): string {
+  const h = (n: number) => n.toString(16).padStart(2, '0')
+  return `#${h(flash[addr])}${h(flash[addr + 1])}${h(flash[addr + 2])}`
+}
+
+export interface KeyBinding {
+  index: number
+  type: number
+  value: number
+  label: string
+}
+
+export function describeKey(type: number, value: number): string {
+  const kind = KeyType[type] ?? `Type inconnu (${type})`
+  if (type === 1) return MouseButton[value] ?? `${kind} 0x${value.toString(16).padStart(4, '0')}`
+  if (type === 0) return kind
+  return `${kind} (0x${value.toString(16).padStart(4, '0')})`
+}
+
+export interface MouseConfig {
+  reportRate: number
+  maxDpiStage: Setting
+  currentDpi: Setting
+  lod: Setting
+  dpis: DpiStage[]
+  dpiEffect: { mode: Setting; brightness: Setting; speed: Setting; state: Setting }
+  debounce: Setting
+  motionSync: Setting
+  sleepTime: Setting
+  angleSnapping: Setting
+  ripple: Setting
+  performanceState: Setting
+  performance: Setting
+  sensorMode: Setting
+  angleTune: Setting & { degrees: number }
+  powerSaveBattery: Setting
+  powerSaveTime: Setting
+  fanMode: Setting
+  keys: KeyBinding[]
+}
+
+export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
+  const dpis: DpiStage[] = []
+  for (let i = 0; i < 8; i++) {
+    const base = Addr.Sensor3955Dpi + 6 * i
+    const s = decode3955Stage(flash.subarray(base, base + 6))
+    dpis.push({ ...s, color: rgb(flash, Addr.DpiColor + 4 * i) })
+  }
+  const keys: KeyBinding[] = []
+  for (let i = 0; i < keysCount; i++) {
+    const a = Addr.KeyFunction + 4 * i
+    const type = flash[a]
+    const value = (flash[a + 1] << 8) | flash[a + 2]
+    keys.push({ index: i, type, value, label: describeKey(type, value) })
+  }
+  const angle = readSetting(flash, Addr.AngleTune)
+  return {
+    reportRate: decodeReportRate(flash[Addr.ReportRate]),
+    maxDpiStage: readSetting(flash, Addr.MaxDpiStage),
+    currentDpi: readSetting(flash, Addr.CurrentDpi),
+    lod: readSetting(flash, Addr.LOD),
+    dpis,
+    dpiEffect: {
+      mode: readSetting(flash, Addr.DpiEffectMode),
+      brightness: readSetting(flash, Addr.DpiEffectBrightness),
+      speed: readSetting(flash, Addr.DpiEffectSpeed),
+      state: readSetting(flash, Addr.DpiEffectState),
+    },
+    debounce: readSetting(flash, Addr.DebounceTime),
+    motionSync: readSetting(flash, Addr.MotionSync),
+    sleepTime: readSetting(flash, Addr.SleepTime),
+    angleSnapping: readSetting(flash, Addr.Angle),
+    ripple: readSetting(flash, Addr.Ripple),
+    performanceState: readSetting(flash, Addr.PerformanceState),
+    performance: readSetting(flash, Addr.Performance),
+    sensorMode: readSetting(flash, Addr.SensorMode),
+    angleTune: { ...angle, degrees: angle.value >= 128 ? angle.value - 256 : angle.value },
+    powerSaveBattery: readSetting(flash, Addr.PowerSaveBattery),
+    powerSaveTime: readSetting(flash, Addr.PowerSaveTime),
+    fanMode: readSetting(flash, Addr.FanMode),
+    keys,
+  }
+}
