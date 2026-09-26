@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { diffBackup, parseBackup, type Backup, type Change } from './fusion/backup'
 import type { FeinmannF01, FusionSnapshot } from './fusion/device'
-import { LED_EFFECTS, LIMITS, POLLING_TO_BYTE } from './fusion/protocol'
+import {
+  BINDING_CHOICES,
+  BUTTONS,
+  CODE_TO_HID,
+  DEFAULT_BINDINGS,
+  LED_EFFECTS,
+  LIMITS,
+  LOCKED_BUTTON,
+  MOD_BITS,
+  POLLING_TO_BYTE,
+  describeBinding,
+  type Binding,
+} from './fusion/protocol'
 
 interface Props {
   mouse: FeinmannF01
@@ -295,6 +307,58 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
         </div>
       )}
 
+      <div className="field buttons-field">
+        <label>Boutons</label>
+        <div className="button-list">
+          {BUTTONS.map((b) => {
+            const cur = snap.buttons.find((x) => x.id === b.id)
+            if (!cur) return null
+            return (
+              <ButtonRow
+                key={b.id}
+                label={b.label}
+                current={cur.raw}
+                locked={b.id === LOCKED_BUTTON}
+                disabled={busy}
+                onApply={(binding) => {
+                  const text = describeBinding(...binding)
+                  return apply(`Bouton ${b.label}`, () => mouse.setButton(b.id, binding, profile), (s, v) => ({
+                    ...s,
+                    buttons: s.buttons.map((x) => (x.id === b.id ? { ...x, raw: v, binding: text } : x)),
+                  }))
+                }}
+              />
+            )
+          })}
+          <div>
+            <button
+              className="secondary"
+              disabled={busy || snap.buttons.every((x) => DEFAULT_BINDINGS[x.id]?.join(':') === x.raw.join(':'))}
+              onClick={async () => {
+                let cur = snap
+                for (const x of snap.buttons) {
+                  const def = DEFAULT_BINDINGS[x.id]
+                  if (!def || def.join(':') === x.raw.join(':')) continue
+                  setStatus({ kind: 'busy', label: `Bouton ${x.label} d'usine` })
+                  try {
+                    const v = await mouse.setButton(x.id, def, profile)
+                    cur = { ...cur, buttons: cur.buttons.map((y) => (y.id === x.id ? { ...y, raw: v, binding: describeBinding(...v) } : y)) }
+                  } catch (e) {
+                    onChange(cur)
+                    setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
+                    return
+                  }
+                }
+                onChange(cur)
+                setStatus({ kind: 'ok', message: "Boutons remis d'usine et vérifiés" })
+              }}
+            >
+              Boutons d'usine
+            </button>
+          </div>
+        </div>
+      </div>
+
       <Restore snap={snap} busy={busy} onApply={async (changes) => {
         let cur = snap
         for (const [i, c] of changes.entries()) {
@@ -368,6 +432,91 @@ function Restore({ snap, busy, onApply }: { snap: FusionSnapshot; busy: boolean;
               </>
             )}
           </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const keyOf = (b: Binding) => b.join(':')
+
+function ButtonRow({ label, current, locked, disabled, onApply }: {
+  label: string
+  current: Binding
+  locked: boolean
+  disabled: boolean
+  onApply: (b: Binding) => void
+}) {
+  const [capturing, setCapturing] = useState(false)
+  const [captured, setCaptured] = useState<Binding | null>(null)
+  const isKeyboard = current[0] === 2
+
+  if (locked)
+    return (
+      <div className="button-row">
+        <span>{label}</span>
+        <span className="muted small">🔒 {describeBinding(...current)} (verrouillé par sécurité)</span>
+      </div>
+    )
+
+  const onKey = (e: React.KeyboardEvent) => {
+    e.preventDefault()
+    const usage = CODE_TO_HID[e.code]
+    if (usage === undefined) return // touche de modification seule ou non gérée
+    const altGr = e.getModifierState('AltGraph')
+    const mods =
+      (altGr ? MOD_BITS.altGr : (e.ctrlKey ? MOD_BITS.ctrl : 0) | (e.altKey ? MOD_BITS.alt : 0)) |
+      (e.shiftKey ? MOD_BITS.shift : 0) |
+      (e.metaKey ? MOD_BITS.meta : 0)
+    setCaptured([2, mods, usage])
+  }
+
+  return (
+    <div className="button-row">
+      <span>{label}</span>
+      <div className="button-edit">
+        <select
+          value={capturing ? 'kbd' : keyOf(current)}
+          disabled={disabled}
+          onChange={(e) => {
+            if (e.target.value === 'kbd') {
+              setCapturing(true)
+              setCaptured(null)
+              return
+            }
+            setCapturing(false)
+            onApply(e.target.value.split(':').map(Number) as Binding)
+          }}
+        >
+          {BINDING_CHOICES.map((g) => (
+            <optgroup key={g.group} label={g.group}>
+              {g.items.map((i) => (
+                <option key={keyOf(i.binding)} value={keyOf(i.binding)}>
+                  {i.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <optgroup label="Clavier">
+            {isKeyboard && <option value={keyOf(current)}>{describeBinding(...current)}</option>}
+            <option value="kbd">Raccourci clavier…</option>
+          </optgroup>
+        </select>
+        {capturing && (
+          <>
+            <input
+              className="capture"
+              autoFocus
+              readOnly
+              placeholder="Appuie sur la combinaison…"
+              value={captured ? describeBinding(...captured) : ''}
+              onKeyDown={onKey}
+            />
+            <button disabled={disabled || !captured} onClick={() => { if (captured) { onApply(captured); setCapturing(false) } }}>
+              Appliquer
+            </button>
+            <button className="secondary" onClick={() => setCapturing(false)}>Annuler</button>
+          </>
         )}
       </div>
     </div>

@@ -295,3 +295,58 @@ describe('écritures LED et couleurs', () => {
     await expect(m.setLed({ effectCode: 3 }, 1)).rejects.toThrow(RangeError)
   })
 })
+
+describe('réaffectation des boutons', () => {
+  function writable() {
+    const { m, dev } = fastMouse()
+    m.writeSettleMs = 0
+    m.verifyDelayMs = 0
+    m.writesEnabled = true
+    return { m, dev }
+  }
+
+  it('trame [id, type, a1, a2] et relecture', async () => {
+    const { m, dev } = writable()
+    expect(await m.setButton(0x04, [9, 1, 0], 1)).toEqual([9, 1, 0])
+    expect(Array.from(dev.writes[0].subarray(1, 11))).toEqual([4, 1, 6, 0, 0, 1, 4, 9, 1, 0])
+    expect(dev.state.buttons[4]).toEqual([9, 1, 0])
+  })
+
+  it('raccourci clavier Ctrl + C', async () => {
+    const { m } = writable()
+    expect(await m.setButton(0x05, [2, 0x01, 0x06], 1)).toEqual([2, 1, 6])
+    expect(describeBinding(2, 0x01, 0x06)).toBe('Ctrl + C')
+  })
+
+  it('le clic gauche est verrouillé', async () => {
+    const { m, dev } = writable()
+    await expect(m.setButton(0x01, [1, 2, 0], 1)).rejects.toThrow('clic gauche')
+    await expect(m.setButton(0x01, [0, 0, 0], 1)).rejects.toThrow('clic gauche')
+    expect(dev.writes).toHaveLength(0)
+  })
+
+  it('refuse les affectations inconnues et les boutons inconnus', async () => {
+    const { m, dev } = writable()
+    await expect(m.setButton(0x02, [7, 1, 0], 1)).rejects.toThrow(RangeError)
+    await expect(m.setButton(0x02, [2, 0, 0xee], 1)).rejects.toThrow(RangeError)
+    await expect(m.setButton(0x02, [1, 9, 0], 1)).rejects.toThrow(RangeError)
+    await expect(m.setButton(0x07, [1, 2, 0], 1)).rejects.toThrow('Bouton inconnu')
+    expect(dev.writes).toHaveLength(0)
+  })
+
+  it('remet l’ancienne affectation si la relecture échoue', async () => {
+    const { m, dev } = writable()
+    const send = dev.sendFeatureReport.bind(dev)
+    let first = true
+    dev.sendFeatureReport = async (id, data) => {
+      const q = new Uint8Array(data as ArrayBuffer)
+      if (first && q[2] === 0x01) {
+        first = false
+        q[8] = 0x02 // la souris enregistre autre chose que demandé
+      }
+      return send(id, q)
+    }
+    await expect(m.setButton(0x03, [9, 1, 0], 1)).rejects.toThrow(WriteVerifyError)
+    expect(dev.state.buttons[3]).toEqual([1, 3, 0])
+  })
+})

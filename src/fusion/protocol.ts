@@ -140,15 +140,80 @@ const MODIFIERS: [number, string][] = [
   [0x10, 'Ctrl D'], [0x20, 'Maj D'], [0x40, 'AltGr'], [0x80, 'Win D'],
 ]
 
-function hidKeyName(code: number): string {
-  if (code >= 0x04 && code <= 0x1d) return String.fromCharCode(65 + code - 0x04)
-  if (code >= 0x1e && code <= 0x26) return String(code - 0x1d)
-  if (code === 0x27) return '0'
-  if (code >= 0x3a && code <= 0x45) return `F${code - 0x39}`
-  const special: Record<number, string> = {
-    0x28: 'Entrée', 0x29: 'Échap', 0x2a: 'Retour arrière', 0x2b: 'Tab', 0x2c: 'Espace',
-  }
-  return special[code] ?? `touche 0x${code.toString(16).padStart(2, '0')}`
+export type Binding = [type: number, a1: number, a2: number]
+
+/** Affectations d'usine de la F01 (relevées sur une vraie souris). */
+export const DEFAULT_BINDINGS: Record<number, Binding> = {
+  0x01: [1, 1, 0], 0x02: [1, 2, 0], 0x03: [1, 3, 0], 0x04: [1, 4, 0], 0x05: [1, 5, 0], 0x0b: [9, 3, 0],
+}
+
+/** Le clic gauche ne peut pas être réaffecté (garde-fou). */
+export const LOCKED_BUTTON = 0x01
+
+/** Fonctions proposées (hors raccourci clavier), groupées pour l'interface. */
+export const BINDING_CHOICES: { group: string; items: { label: string; binding: Binding }[] }[] = [
+  { group: 'Souris', items: Object.entries(MOUSE_ACTIONS).map(([a1, label]) => ({ label, binding: [1, Number(a1), 0] as Binding })) },
+  { group: 'DPI', items: Object.entries(DPI_ACTIONS).map(([a1, label]) => ({ label, binding: [9, Number(a1), 0] as Binding })) },
+  { group: 'Molette', items: [{ label: 'Molette haut', binding: [3, 0x01, 0] }, { label: 'Molette bas', binding: [3, 0xff, 0] }] },
+  { group: 'Profil', items: Object.entries(PROFILE_ACTIONS).map(([a1, label]) => ({ label, binding: [8, Number(a1), 0] as Binding })) },
+  { group: 'Multimédia', items: Object.entries(MEDIA).map(([code, label]) => ({ label, binding: [0x0d, Number(code) & 0xff, Number(code) >> 8] as Binding })) },
+  { group: 'Autre', items: [{ label: 'Double-clic', binding: [0x0e, 0x01, 0] }, { label: 'Désactivé', binding: [0, 0, 0] }] },
+]
+
+/** Affectation reconnue et sans risque d'être mal interprétée par le firmware ? */
+export function isValidBinding([type, a1, a2]: Binding): boolean {
+  const byte = (v: number) => Number.isInteger(v) && v >= 0 && v <= 255
+  if (![type, a1, a2].every(byte)) return false
+  if (type === 2) return a2 in HID_TO_CODE && (a1 & 0xff) === a1
+  return BINDING_CHOICES.some((g) => g.items.some((i) => i.binding[0] === type && i.binding[1] === a1 && i.binding[2] === a2))
+}
+
+/** Code physique (KeyboardEvent.code) → usage HID clavier. */
+export const CODE_TO_HID: Record<string, number> = {
+  ...Object.fromEntries(Array.from({ length: 26 }, (_, i) => [`Key${String.fromCharCode(65 + i)}`, 0x04 + i])),
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`Digit${i + 1}`, 0x1e + i])),
+  Digit0: 0x27,
+  Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
+  Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30, Backslash: 0x31,
+  Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38,
+  CapsLock: 0x39,
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, 0x3a + i])),
+  PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48,
+  Insert: 0x49, Home: 0x4a, PageUp: 0x4b, Delete: 0x4c, End: 0x4d, PageDown: 0x4e,
+  ArrowRight: 0x4f, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52,
+  IntlBackslash: 0x64,
+}
+export const HID_TO_CODE: Record<number, string> = Object.fromEntries(Object.entries(CODE_TO_HID).map(([c, h]) => [h, c]))
+
+/** Modificateurs HID à partir d'un événement clavier. */
+export const MOD_BITS = { ctrl: 0x01, shift: 0x02, alt: 0x04, meta: 0x08, altGr: 0x40 } as const
+
+const SPECIAL_NAMES: Record<string, string> = {
+  Enter: 'Entrée', Escape: 'Échap', Backspace: 'Retour arrière', Tab: 'Tab', Space: 'Espace',
+  CapsLock: 'Verr. Maj', PrintScreen: 'Impr. écran', ScrollLock: 'Arrêt défil', Pause: 'Pause',
+  Insert: 'Inser', Home: 'Début', PageUp: 'Page préc.', Delete: 'Suppr', End: 'Fin', PageDown: 'Page suiv.',
+  ArrowRight: '→', ArrowLeft: '←', ArrowDown: '↓', ArrowUp: '↑',
+}
+
+/**
+ * Libellé d'une touche physique selon la disposition du clavier (AZERTY…),
+ * fourni par le navigateur quand il le peut (navigator.keyboard.getLayoutMap).
+ */
+let layoutLabel: (code: string) => string | undefined = () => undefined
+export function setKeyboardLayout(resolve: (code: string) => string | undefined) {
+  layoutLabel = resolve
+}
+
+export function hidKeyName(usage: number): string {
+  const code = HID_TO_CODE[usage]
+  if (!code) return `touche 0x${usage.toString(16).padStart(2, '0')}`
+  if (SPECIAL_NAMES[code]) return SPECIAL_NAMES[code]
+  if (/^F\d+$/.test(code)) return code
+  const local = layoutLabel(code)
+  if (local) return local.toUpperCase()
+  if (code.startsWith('Key')) return code.slice(3)
+  if (code.startsWith('Digit')) return code.slice(5)
+  return code
 }
 
 /** Décrit une affectation de bouton (type, a1, a2). */

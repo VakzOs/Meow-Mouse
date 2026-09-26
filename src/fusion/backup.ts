@@ -1,9 +1,8 @@
 import type { FeinmannF01, FusionSnapshot } from './device'
-import { LED_EFFECTS, LIMITS, POLLING_TO_BYTE } from './protocol'
+import { BUTTONS, LED_EFFECTS, LIMITS, LOCKED_BUTTON, POLLING_TO_BYTE, describeBinding, isValidBinding, type Binding } from './protocol'
 
 // Sauvegarde des réglages d'un profil dans un fichier JSON, et restauration
-// avec aperçu des différences. Les boutons sont gardés dans le fichier mais pas
-// encore restaurés.
+// avec aperçu des différences (réglages, LED, couleurs et boutons).
 
 export const BACKUP_FORMAT = 'pulsar-vak/f01-profil'
 export const BACKUP_VERSION = 1
@@ -28,7 +27,7 @@ export interface Backup {
   device: string
   profile: number
   settings: BackupSettings
-  /** LED et couleurs (restaurées) ; boutons (pas encore restaurés). */
+  /** LED, couleurs et boutons. */
   extra?: {
     colors: (string | null)[]
     led: FusionSnapshot['led']
@@ -153,10 +152,17 @@ function parseExtra(extra: unknown): Backup['extra'] {
       breatheSpeed: int(l.breatheSpeed, 'Vitesse de respiration', LIMITS.breatheSpeed.min, LIMITS.breatheSpeed.max),
     }
   }
+  const buttons = (Array.isArray(extra.buttons) ? extra.buttons : []).map((b, i) => {
+    if (!isObj(b) || typeof b.id !== 'number' || !Array.isArray(b.raw) || b.raw.length !== 3)
+      throw new BackupError(`Bouton n° ${i + 1} invalide dans la sauvegarde`)
+    const raw = b.raw as Binding
+    if (!isValidBinding(raw)) throw new BackupError(`Affectation non reconnue pour le bouton ${b.id} : ${raw.join(':')}`)
+    return { id: b.id, label: String(b.label ?? ''), raw }
+  })
   return {
     colors: colors as (string | null)[],
     led: led as FusionSnapshot['led'],
-    buttons: (Array.isArray(extra.buttons) ? extra.buttons : []) as NonNullable<Backup['extra']>['buttons'],
+    buttons,
   }
 }
 
@@ -263,6 +269,23 @@ export function diffBackup(cur: FusionSnapshot, b: Backup): Change[] {
           led: { ...s.led, effectCode: led.effectCode, effect: LED_EFFECTS[led.effectCode], breatheSpeed: led.breatheSpeed },
         }),
       })
+  }
+
+  // Boutons (le clic gauche verrouillé n'est jamais modifié).
+  for (const saved of b.extra?.buttons ?? []) {
+    if (saved.id === LOCKED_BUTTON) continue
+    const known = BUTTONS.find((x) => x.id === saved.id)
+    const current = cur.buttons.find((x) => x.id === saved.id)
+    if (!known || !current || current.raw.join(':') === saved.raw.join(':')) continue
+    const to = describeBinding(...saved.raw)
+    changes.push({
+      label: `Bouton ${known.label}`, from: current.binding, to,
+      apply: (m, p) => m.setButton(saved.id, saved.raw, p),
+      update: (s) => ({
+        ...s,
+        buttons: s.buttons.map((x) => (x.id === saved.id ? { ...x, raw: [...saved.raw] as Binding, binding: to } : x)),
+      }),
+    })
   }
   return changes
 }

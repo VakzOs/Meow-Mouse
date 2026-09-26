@@ -4,8 +4,12 @@ import {
   BUTTONS,
   FUSION_REPORT_ID,
   FUSION_USAGE_PAGE,
+  DEFAULT_BINDINGS,
   LED_EFFECTS,
   LIMITS,
+  LOCKED_BUTTON,
+  isValidBinding,
+  type Binding,
   POLLING_FROM_BYTE,
   POLLING_TO_BYTE,
   buildReadFrame,
@@ -265,6 +269,32 @@ export class FeinmannF01 {
     )
   }
 
+  /**
+   * Réaffecte un bouton. Le clic gauche est verrouillé. Si la relecture ne
+   * correspond pas, l'ancienne affectation est réécrite.
+   */
+  async setButton(id: number, binding: Binding, profile: number): Promise<Binding> {
+    checkProfile(profile)
+    const known = BUTTONS.find((b) => b.id === id)
+    if (!known) throw new RangeError(`Bouton inconnu : ${id}`)
+    if (!isValidBinding(binding)) throw new RangeError(`Affectation non reconnue : ${binding.join(':')}`)
+    if (id === LOCKED_BUTTON && binding.join(':') !== DEFAULT_BINDINGS[LOCKED_BUTTON].join(':'))
+      throw new RangeError('Le clic gauche ne peut pas être réaffecté (garde-fou)')
+    const previous = await this.button(id, profile)
+    try {
+      return await this.writeVerified(
+        `Bouton ${known.label}`,
+        { cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...binding] },
+        () => this.button(id, profile),
+        [...binding] as Binding,
+      )
+    } catch (e) {
+      // Remet l'affectation d'origine, puis signale l'échec.
+      await this.command({ cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, ...previous] }).catch(() => {})
+      throw e
+    }
+  }
+
   async activeStage(profile: number): Promise<number> {
     return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
   }
@@ -345,7 +375,7 @@ export class FeinmannF01 {
     return { effect: LED_EFFECTS[r[8]] ?? `Inconnu (${r[8]})`, effectCode: r[8], breatheSpeed: 100 - r[11] }
   }
 
-  async button(id: number, profile: number): Promise<[number, number, number]> {
+  async button(id: number, profile: number): Promise<Binding> {
     const r = await this.query({ cat: 0x04, reg: 0x01, sub: 0x06, profile, payload: [id, 0xff], expectEcho: id })
     return [r[8], r[9], r[10]]
   }

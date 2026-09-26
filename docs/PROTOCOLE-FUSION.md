@@ -75,6 +75,10 @@ Chaque `sendFeatureReport` est suivi de `receiveFeatureReport` :
   3 molette (1 haut, 0xFF bas), 8 profil (3 +, 4 −), 9 DPI (1 +, 2 −, 3 boucle),
   0x0D multimédia (code consumer 16 bits), 0x0E double-clic.
 - Aucune commande de réinitialisation d'usine connue.
+- Affectations d'usine relevées sur une F01 : 1→`1:1:0`, 2→`1:2:0`, 3→`1:3:0`,
+  4→`1:4:0`, 5→`1:5:0`, 0x0B→`9:3:0`. L'écriture d'un bouton n'a jamais été
+  vérifiée avec une valeur changée dans pulsar-mouse-linux : Pulsar-Vak relit
+  chaque affectation et remet l'ancienne en cas d'écart.
 
 ## Événements (interface 1, 24 octets max.)
 
