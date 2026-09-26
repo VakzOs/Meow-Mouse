@@ -1,5 +1,7 @@
 # Construit l'application Windows (installateur NSIS) sur une machine Windows
 # et la publie dans les Releases (une release par version de package.json).
+# Aucune action externe (uses:) : seulement git, Node et gh, déjà installés
+# sur les machines GitHub.
 name: Application Windows
 
 on:
@@ -13,13 +15,17 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Récupérer le code
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          node --version
 
       - run: npm ci
 
@@ -28,26 +34,13 @@ jobs:
       - name: Construire l'installateur
         run: npm run dist:win
 
-      - name: Version
-        id: v
-        shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Pulsar-Vak-Setup-${{ steps.v.outputs.version }}
-          path: release/*.exe
-
       - name: Publier la release
         if: github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.v.outputs.version }}
         run: |
+          VERSION=$(node -p "require('./package.json').version")
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" release/*.exe --clobber
           else
-            gh release create "v$VERSION" release/*.exe --title "Pulsar-Vak $VERSION" \
+            gh release create "v$VERSION" release/*.exe --target "$GITHUB_SHA" --title "Pulsar-Vak $VERSION" \
               --notes "Installateur Windows : télécharge Pulsar-Vak-Setup-$VERSION.exe ci-dessous."
           fi
