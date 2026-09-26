@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /** Icônes du design (tracés 24×24). */
 export const ICONS = {
@@ -69,10 +70,51 @@ export function Segmented<T extends string | number>({ options, value, onPick, d
   className?: string
   label?: string
 }) {
+  // Choix affiché tout de suite (l'écriture sur la souris prend un instant) ;
+  // revient à la valeur réelle si elle ne change pas.
+  const [pending, setPending] = useState<T | null>(null)
+  useEffect(() => setPending(null), [value])
+  useEffect(() => {
+    if (pending === null) return
+    const t = setTimeout(() => setPending(null), 4000)
+    return () => clearTimeout(t)
+  }, [pending])
+  const shown = pending ?? value
+
+  // Fond du bouton choisi qui glisse d'une option à l'autre.
+  const box = useRef<HTMLDivElement>(null)
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null)
+  const [animate, setAnimate] = useState(false)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const i = options.findIndex((o) => o.value === shown)
+      const el = box.current?.querySelectorAll<HTMLButtonElement>(':scope > button')[i]
+      setThumb(el ? { x: el.offsetLeft, w: el.offsetWidth } : null)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    if (box.current) ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [shown, options])
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setAnimate(true)) // pas d'animation au premier affichage
+    return () => cancelAnimationFrame(t)
+  }, [])
+
   return (
-    <div role="group" aria-label={label} className={`seg ${className}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div ref={box} role="group" aria-label={label} className={`seg ${className}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {thumb && <span className={`seg-thumb ${animate ? 'anim' : ''}`} style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} aria-hidden="true" />}
       {options.map((o) => (
-        <button key={String(o.value)} aria-pressed={o.value === value} disabled={disabled} onClick={() => o.value !== value && onPick(o.value)}>
+        <button
+          key={String(o.value)}
+          aria-pressed={o.value === shown}
+          disabled={disabled}
+          onClick={() => {
+            if (o.value === shown) return
+            setPending(o.value)
+            onPick(o.value)
+          }}
+        >
           {o.label}
         </button>
       ))}
@@ -153,3 +195,29 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
 }
 
 export type Toast = { kind: 'busy' | 'ok' | 'error'; text: string } | null
+
+/** Petite aide contextuelle : « ? » à côté d'une option, bulle au survol ou au focus. */
+export function Hint({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [pos, setPos] = useState<{ x: number; y: number; above: boolean } | null>(null)
+  const show = () => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!r) return
+    const above = r.bottom + 140 > window.innerHeight
+    setPos({ x: Math.min(Math.max(r.left + r.width / 2, 170), window.innerWidth - 170), y: above ? r.top - 8 : r.bottom + 8, above })
+  }
+  return (
+    <>
+      <span ref={ref} className="hint" tabIndex={0} role="img" aria-label={text} onMouseEnter={show} onMouseLeave={() => setPos(null)} onFocus={show} onBlur={() => setPos(null)}>
+        ?
+      </span>
+      {pos &&
+        createPortal(
+          <span className={`hint-tip ${pos.above ? 'above' : ''}`} role="tooltip" style={{ left: pos.x, top: pos.y }}>
+            {text}
+          </span>,
+          document.querySelector('.theme') ?? document.body,
+        )}
+    </>
+  )
+}

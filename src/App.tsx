@@ -14,7 +14,7 @@ import Games from './ui/Games'
 import Scripts from './ui/Scripts'
 import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
-import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
+import { CloseIcon, Hint, ICONS, Icon, Modal, Segmented, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
 
 interface LogLine {
@@ -26,7 +26,7 @@ interface LogLine {
 type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'scripts' | 'log' | 'tester'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
-  { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, taux d’interrogation et capteur.' },
+  { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, polling rate et capteur.' },
   { id: 'btns', label: 'Boutons', icon: ICONS.btns, subtitle: 'Affectation de chaque bouton de la souris.' },
   { id: 'led', label: 'Éclairage', icon: ICONS.led, subtitle: 'Effet, luminosité et couleur de chaque palier.' },
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
@@ -388,6 +388,35 @@ export default function App() {
     }
   }, [fusionMouse])
 
+  // Filet de sécurité : Ctrl + Alt + Maj + R remet les boutons d'usine (profil actif).
+  useEffect(() => {
+    const run = async () => {
+      const f = fusionRef.current
+      if (!f) return
+      setToast({ kind: 'busy', text: "Remise des boutons d'usine…" })
+      try {
+        const n = await f.mouse.emergencyResetButtons(f.snap.activeProfile)
+        const snap = await f.mouse.readAll()
+        setFusion((x) => (x && x.mouse === f.mouse ? { ...x, snap } : x))
+        setToast({ kind: 'ok', text: n ? `Boutons d'usine rétablis (${n}) sur le profil ${f.snap.activeProfile}` : 'Les boutons étaient déjà d’usine' })
+      } catch (e) {
+        setToast({ kind: 'error', text: `Remise d'usine : ${e instanceof Error ? e.message : String(e)}` })
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (!desktop && e.ctrlKey && e.altKey && e.shiftKey && e.code === 'KeyR') {
+        e.preventDefault()
+        run()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    const off = desktop?.onEmergencyReset(run)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      off?.()
+    }
+  }, [])
+
   const switchRef = useRef<(p: number) => Promise<void>>(async () => {})
   useEffect(() => desktop?.onTrayProfile((p) => switchRef.current(p)), [])
 
@@ -501,13 +530,14 @@ export default function App() {
       <main className="main">
         {fusion && snap && (
           <div className="topbar">
-            <div role="group" aria-label="Profil" className="seg inline">
-              {[1, 2, 3, 4, 5, 6].map((p) => (
-                <button key={p} aria-pressed={p === snap.activeProfile} disabled={locked} onClick={() => p !== snap.activeProfile && switchProfile(p)} title={p === snap.activeProfile ? 'Profil actif' : 'Activer ce profil'}>
-                  {nameOf(p)}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Profil"
+              className="inline"
+              options={[1, 2, 3, 4, 5, 6].map((p) => ({ value: p, label: nameOf(p) }))}
+              value={snap.activeProfile}
+              disabled={locked}
+              onPick={(p) => switchProfile(p)}
+            />
             <button className="btn ghost" disabled={locked} onClick={() => setModal('rename')}>
               Renommer
             </button>
@@ -517,6 +547,7 @@ export default function App() {
             <div className="grow" />
             <label>
               Modifier
+              <Hint text="Autorise l'écriture des réglages sur la souris. Désactivé, l'appli ne fait que lire : rien ne peut être changé par erreur." />
               <input className="sw" type="checkbox" checked={editing} onChange={toggleEditing} disabled={locked} />
             </label>
             <button className="btn tall" disabled={locked || ro} onClick={() => setModal('restore')} title={ro ? 'Active « Modifier » pour restaurer' : undefined}>

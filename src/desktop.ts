@@ -76,6 +76,8 @@ export interface DesktopApi {
   onForeground(cb: (exe: string) => void): () => void
   onTrayProfile(cb: (profile: number) => void): () => void
   onConfig(cb: (c: AutoConfig) => void): () => void
+  /** Ctrl + Alt + Maj + R : remise d'usine d'urgence des boutons. */
+  onEmergencyReset(cb: () => void): () => void
 }
 
 export const desktop: DesktopApi | undefined = (globalThis as { pulsarDesktop?: DesktopApi }).pulsarDesktop

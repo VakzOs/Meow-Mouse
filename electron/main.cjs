@@ -4,7 +4,7 @@
 //   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
 //   - le programme au premier plan est surveillé pour changer de profil selon le jeu ;
 //   - lancement possible au démarrage de Windows (caché).
-const { app, BrowserWindow, dialog, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
 const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -378,6 +378,14 @@ app.whenReady().then(() => {
   tray.on('click', showWindow)
   updateTray()
   startWatcher()
+  // Filet de sécurité : remet les boutons d'usine même sans pouvoir cliquer.
+  const EMERGENCY = 'CommandOrControl+Alt+Shift+R'
+  if (!globalShortcut.register(EMERGENCY, () => {
+    showWindow()
+    win?.webContents.send('emergency-reset')
+    if (Notification.isSupported()) new Notification({ title: 'PULSAR/VAK', body: "Remise des boutons d'usine en cours…", icon: iconPath() }).show()
+  })) console.warn(`Raccourci ${EMERGENCY} déjà pris par une autre application`)
+
   // Vérification automatique : 1 min après le lancement, puis toutes les 6 h.
   if (app.isPackaged && buildInfo?.commit) {
     setTimeout(() => runUpdateCheck(false), 60_000)
@@ -387,6 +395,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   quitting = true
+  globalShortcut.unregisterAll()
   watcher?.kill()
   scripts?.dispose()
 })

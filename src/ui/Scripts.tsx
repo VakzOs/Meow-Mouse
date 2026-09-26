@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { desktop, type ScriptButton, type ScriptConfig, type ScriptLogLine, type ScriptStatus } from '../desktop'
 import { FORMATS, type FormatId } from '../importers/macroFiles'
-import { Segmented } from './common'
+import { Hint, Segmented } from './common'
 import ImportMacro from './ImportMacro'
 
 const BLOCK_CHOICES: { id: ScriptButton; label: string }[] = [
@@ -117,6 +117,7 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
         <div className="row">
           <span>
             Bloquer le clic d'origine
+            <Hint text="Le script reçoit toujours l'appui, mais Windows et les jeux ne voient plus l'action normale du bouton (ex. « Suivant »). Le clic gauche ne peut pas être bloqué." />
             <span className="muted small" style={{ display: 'block' }}>Le script reçoit toujours l'appui ; Windows ne voit plus le clic.</span>
           </span>
           <div className="inline">

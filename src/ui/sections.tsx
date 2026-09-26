@@ -15,7 +15,7 @@ import {
   isMacroType,
   type Binding,
 } from '../fusion/protocol'
-import { CloseIcon, ColorInput, LockIcon, Range, Segmented, Select } from './common'
+import { CloseIcon, ColorInput, Hint, LockIcon, Range, Segmented, Select } from './common'
 
 /** Écrit un réglage, puis met à jour l'état lu (avec message de résultat). */
 export type Apply = <T>(label: string, write: () => Promise<T>, update: (s: FusionSnapshot, v: T) => FusionSnapshot) => Promise<boolean>
@@ -59,16 +59,19 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
         }))
 
   const toggles = [
-    { id: 'ms', label: 'Motion Sync', on: snap.motionSync, set: (v: boolean) => apply('Motion Sync', () => mouse.setMotionSync(v), (s, r) => ({ ...s, motionSync: r })) },
-    { id: 'snap', label: 'Angle snapping', on: snap.angleSnap, set: (v: boolean) => apply('Angle snapping', () => mouse.setAngleSnap(v), (s, r) => ({ ...s, angleSnap: r })) },
-    { id: 'ripple', label: 'Ripple control', on: snap.ripple, set: (v: boolean) => apply('Ripple control', () => mouse.setRipple(v), (s, r) => ({ ...s, ripple: r })) },
+    { id: 'ms', hint: "Synchronise les envois de la souris avec le capteur : mouvement plus régulier, au prix d'environ 1 ms de latence.", label: 'Motion Sync', on: snap.motionSync, set: (v: boolean) => apply('Motion Sync', () => mouse.setMotionSync(v), (s, r) => ({ ...s, motionSync: r })) },
+    { id: 'snap', hint: "Redresse les mouvements presque droits en lignes droites. Pratique pour dessiner, déconseillé en jeu : la visée devient moins précise.", label: 'Angle snapping', on: snap.angleSnap, set: (v: boolean) => apply('Angle snapping', () => mouse.setAngleSnap(v), (s, r) => ({ ...s, angleSnap: r })) },
+    { id: 'ripple', hint: "Lisse le « bruit » du capteur à très haut DPI. Utile au-delà d'environ 3200 DPI, ajoute un tout petit délai.", label: 'Ripple control', on: snap.ripple, set: (v: boolean) => apply('Ripple control', () => mouse.setRipple(v), (s, r) => ({ ...s, ripple: r })) },
   ]
 
   return (
     <div className="grid-perf">
       <section className="card">
         <div className="card-head">
-          <h2>Paliers DPI</h2>
+          <h2>
+            Paliers DPI
+            <Hint text="Sensibilité du capteur. Chaque palier est une vitesse de curseur ; le bouton DPI passe de l'un à l'autre. Le bouton radio choisit le palier actif." />
+          </h2>
           <span className="small muted">50 – 32 000, par pas de 10</span>
         </div>
         {dpis.map((d, i) => {
@@ -115,11 +118,14 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
             <span className="small muted">Le bouton radio choisit le palier actif.</span>
           )}
           <div className="inline">
-            {dpis.length < LIMITS.stages.max && (
-              <button className="btn" disabled={off} onClick={() => setDpis([...dpis, Math.min(LIMITS.dpi.max, (dpis.at(-1) ?? 800) * 2)])}>
-                + Palier
-              </button>
-            )}
+            <button
+              className="btn"
+              disabled={off || dpis.length >= LIMITS.stages.max}
+              title={dpis.length >= LIMITS.stages.max ? `${LIMITS.stages.max} paliers au maximum : c'est la limite de la souris (comme dans Fusion2). Modifie ou supprime un palier.` : undefined}
+              onClick={() => setDpis([...dpis, Math.min(LIMITS.dpi.max, (dpis.at(-1) ?? 800) * 2)])}
+            >
+              + Palier{dpis.length >= LIMITS.stages.max ? ` (${LIMITS.stages.max} max)` : ''}
+            </button>
             <button className="btn" disabled={off || !dirty || invalid !== undefined} onClick={applyDpis}>
               Appliquer les DPI
             </button>
@@ -131,12 +137,13 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
         <section className="card card-pad">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }} id="h-poll">
-              Taux d'interrogation
+              Polling Rate
+              <Hint text="Nombre de fois par seconde où la souris envoie sa position au PC. 1000 Hz suffit presque partout ; 2K à 8K réduisent un peu la latence mais consomment plus de batterie et de processeur." />
             </h2>
             <span style={{ fontSize: 13, color: 'var(--text2)' }}>{snap.pollingHz ?? '—'} Hz</span>
           </div>
           <Segmented
-            label="Taux d'interrogation"
+            label="Polling Rate"
             className="poll"
             options={POLLINGS.map((hz) => ({ value: hz, label: hz >= 1000 ? `${hz / 1000}K` : String(hz) }))}
             value={snap.pollingHz}
@@ -148,7 +155,10 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
         <section className="card">
           <h2>Capteur</h2>
           <div className="row">
-            <label htmlFor="lod">LOD</label>
+            <label htmlFor="lod">
+              LOD
+              <Hint text="Lift-off distance : hauteur à partir de laquelle le capteur arrête de suivre quand tu soulèves la souris. Plus bas, le curseur ne bouge pas quand tu la repositionnes." />
+            </label>
             <Select
               id="lod"
               value={snap.lodMm.toFixed(1)}
@@ -166,6 +176,7 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
           <div className="row">
             <label htmlFor="deb" className="grow">
               Debounce
+              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans le Testeur de souris)." />
             </label>
             <Range
               id="deb"
@@ -179,7 +190,10 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
           </div>
           {toggles.map((t) => (
             <div key={t.id} className="row">
-              <label htmlFor={`t-${t.id}`}>{t.label}</label>
+              <label htmlFor={`t-${t.id}`}>
+                {t.label}
+                <Hint text={t.hint} />
+              </label>
               <input id={`t-${t.id}`} className="sw" type="checkbox" checked={t.on} disabled={off} onChange={() => t.set(!t.on)} />
             </div>
           ))}
@@ -217,12 +231,21 @@ export function Buttons({ mouse, snap, ro, busy, apply }: SectionProps) {
       (s) => ({ ...s, buttons: s.buttons.map((x) => (DEFAULT_BINDINGS[x.id] ? { ...x, raw: DEFAULT_BINDINGS[x.id], binding: describe(DEFAULT_BINDINGS[x.id]) } : x)) }),
     )
 
+  const [unlocked, setUnlocked] = useState(mouse.leftClickUnlocked)
+  const toggleUnlock = () => {
+    if (!unlocked && !window.confirm(
+      "Déverrouiller le clic gauche ?\n\nSi tu le réaffectes par erreur, tu ne pourras plus cliquer. " +
+      "En cas de souci : Ctrl + Alt + Maj + R remet tous les boutons d'usine, même fenêtre cachée.")) return
+    mouse.leftClickUnlocked = !unlocked
+    setUnlocked(!unlocked)
+  }
+
   return (
     <section className="card w-760">
       {BUTTONS.map((b) => {
         const cur = snap.buttons.find((x) => x.id === b.id)
         if (!cur) return null
-        if (b.id === LOCKED_BUTTON)
+        if (b.id === LOCKED_BUTTON && !unlocked)
           return (
             <div key={b.id} className="btn-row">
               <span>{b.label}</span>
@@ -235,7 +258,12 @@ export function Buttons({ mouse, snap, ro, busy, apply }: SectionProps) {
           )
         return <ButtonRow key={b.id} label={b.label} current={cur.raw} disabled={off} onApply={(bd) => setButton(b.id, b.label, bd)} />
       })}
-      <div className="card-foot end">
+      <div className="card-foot">
+        <label className="small inline" style={{ gap: 8 }}>
+          <input className="sw" type="checkbox" checked={unlocked} disabled={busy} onChange={toggleUnlock} />
+          Déverrouiller le clic gauche
+          <Hint text="Permet de réaffecter le clic gauche. Filet de sécurité : Ctrl + Alt + Maj + R remet tous les boutons d'usine sur le profil actif, même sans pouvoir cliquer et même fenêtre cachée." />
+        </label>
         <button className="btn" disabled={off || factory} onClick={reset}>
           Rétablir les boutons d'usine
         </button>
@@ -327,7 +355,10 @@ export function Lighting({ mouse, snap, ro, busy, apply }: SectionProps) {
   return (
     <div className="grid-2">
       <section className="card">
-        <h2>Effet</h2>
+        <h2>
+          Effet
+          <Hint text="Comportement de la LED : éteinte, couleur fixe ou respiration (la lumière monte et descend doucement)." />
+        </h2>
         <div style={{ padding: '8px 20px 16px' }}>
           <Segmented
             label="Effet LED"
@@ -346,6 +377,7 @@ export function Lighting({ mouse, snap, ro, busy, apply }: SectionProps) {
         <div className="row">
           <label htmlFor="bright" className="grow">
             Luminosité
+            <Hint text="Intensité de la LED. Plus bas, un peu plus d'autonomie." />
           </label>
           <Range
             id="bright"
@@ -362,6 +394,7 @@ export function Lighting({ mouse, snap, ro, busy, apply }: SectionProps) {
           <div className="row">
             <label htmlFor="speed" className="grow">
               Vitesse de respiration
+              <Hint text="Rythme de l'effet respiration : plus haut, la lumière pulse plus vite." />
             </label>
             <Range
               id="speed"
@@ -378,7 +411,10 @@ export function Lighting({ mouse, snap, ro, busy, apply }: SectionProps) {
       </section>
 
       <section className="card">
-        <h2>Couleur par palier DPI</h2>
+        <h2>
+          Couleur par palier DPI
+          <Hint text="Couleur affichée par la LED quand ce palier DPI est actif : tu vois d'un coup d'œil ta sensibilité." />
+        </h2>
         {snap.dpi.stages.map((st, i) => (
           <div key={i} className="row" style={{ minHeight: 48 }}>
             <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
@@ -416,7 +452,10 @@ export function Power({ mouse, snap, ro, busy, apply }: SectionProps) {
   return (
     <section className="card w-560">
       <div className="row" style={{ borderTop: 'none', minHeight: 56 }}>
-        <label htmlFor="sleep">Veille après</label>
+        <label htmlFor="sleep">
+          Veille après
+          <Hint text="Durée sans mouvement avant la mise en veille de la souris. Elle se réveille dès que tu la bouges ou cliques." />
+        </label>
         <Select
           id="sleep"
           minWidth={140}
@@ -433,7 +472,10 @@ export function Power({ mouse, snap, ro, busy, apply }: SectionProps) {
         </Select>
       </div>
       <div className="row" style={{ minHeight: 56 }}>
-        <label htmlFor="eco">Mode économie sous</label>
+        <label htmlFor="eco">
+          Mode économie sous
+          <Hint text="Sous ce niveau de batterie, la souris réduit sa consommation pour tenir plus longtemps." />
+        </label>
         <Select
           id="eco"
           minWidth={140}

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { FORMATS, durationMs, importMacroFile, toLua, type FormatId, type ImportResult, type PlayMode } from '../importers/macroFiles'
-import { Segmented, Select } from './common'
+import { Hint, Segmented, Select } from './common'
 
 const TRIGGERS = [
   { v: 1, label: 'Clic gauche (1)' },
@@ -103,7 +103,10 @@ export default function ImportMacro({ format, onConvert }: { format: Exclude<For
             </Select>
           </div>
           <div className="row">
-            <span>Lecture</span>
+            <span>
+              Lecture
+              <Hint text="Tant qu'appuyé : la macro tourne en boucle tant que tu tiens le bouton (anti-recul, tir auto). Une fois : un passage par appui. Bascule : un appui démarre, le suivant arrête." />
+            </span>
             <Segmented options={MODES} value={mode} onPick={setMode} label="Mode de lecture" className="inline" />
           </div>
           {result.warnings.length > 0 && (
