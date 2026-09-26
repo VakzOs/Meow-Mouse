@@ -50,7 +50,7 @@ Chaque `sendFeatureReport` est suivi de `receiveFeatureReport` :
 
 | Réglage | cat/reg/sub | Profil | Écriture | Lecture |
 |---|---|---|---|---|
-| Profil actif | 02/06/01 | cible | profil dans `[6]`, sans données ; attendre ~0,5 s avant de relire | `[7]` ou `[6]` |
+| Profil actif | 02/06/01 | cible | profil dans `[6]`, sans données ; attendre ~0,5 s avant de relire (vérifié en réel : profils indépendants) | `[7]` ou `[6]` |
 | Batterie % | 08/01/01 | 0 | — | `[6]` |
 | En charge | 08/03/01 | 0 | — | `[6]` ≠ 0 (vérifié en réel sur le dock, 2026-09-26) |
 | Polling | 01/09/02 | 0 | `[v]` : 1,2,4,8,0x10,0x20,0x40 = 125…8000 Hz | `[7]` |
