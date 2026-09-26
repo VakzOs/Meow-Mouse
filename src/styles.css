@@ -374,3 +374,5 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 @media (prefers-reduced-motion: reduce) { .seg-thumb.anim { transition: none; } }
 
 .side .version { display: block; text-align: center; font-size: 11px; color: var(--muted); letter-spacing: 0.02em; margin-top: 2px; }
+
+.charging { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-weight: 600; vertical-align: -1px; }
