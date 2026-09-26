@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.8 — nouvelle interface, macros, profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
+**v0.9 — application Windows, profils par jeu, macros, profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -40,6 +40,18 @@ clavier (délais réels ou durée d'appui / intervalle fixes), édition des
 bouton en 3 modes : N fois, tant que le bouton est appuyé, jusqu'au prochain
 appui.
 
+**Application Windows** (Electron) : installateur `Pulsar-Vak-Setup-x.y.z.exe`
+publié dans les Releases à chaque version (construit par GitHub Actions). La
+souris est connectée automatiquement, sans sélecteur. Fermer la fenêtre laisse
+l'appli dans la zone de notification (menu : profils, profils automatiques,
+démarrage avec Windows, quitter).
+
+**Profils par jeu** (application seulement, section « Jeux ») : quand un
+programme de la liste passe au premier plan, son profil est activé ; ailleurs,
+retour au profil « hors jeu » (ou rien). Le bureau Windows et l'appli
+elle-même ne changent rien. Le programme au premier plan est lu par un petit
+script PowerShell (aucun pilote, aucun module natif).
+
 **Interface** : barre latérale (souris, batterie, sections), onglets des 6
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
@@ -61,6 +73,8 @@ Deux protocoles, choisis automatiquement :
 
 - **Fichier autonome** : `npm run build:single`, puis ouvrir
   `dist-single/pulsar-vak.html` dans Chrome ou Edge (double-clic).
+- **Application Windows** : installateur dans les Releases du dépôt, ou
+  `npm run dist:win` sur Windows. Lancer sans installer : `npm run app`.
 - **Développement** : `npm install`, puis `npm run dev`.
 - **Tests** : `npm test` (protocole et souris simulée).
 
@@ -75,8 +89,8 @@ logiciel à la fois doit lui parler.
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
 | 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros ✅ (validées en réel) | en cours |
-| 5 | Profils nommés et copie ✅ (validés en réel) · profils par jeu automatiques | en cours |
-| 6 | PWA, hébergement | |
+| 5 | Profils nommés et copie ✅ (validés en réel) · profils par jeu automatiques ✅ · moteur de scripts | en cours |
+| 6 | Application Windows ✅ | |
 
 ## Structure
 
@@ -90,5 +104,8 @@ src/ui/Macros.tsx          éditeur et affectation des macros
 src/ui/common.tsx          composants (sélecteurs, curseurs, fenêtres)
 src/MouseTester.tsx        testeur de boutons, molette et polling
 src/App.tsx                interface : barre latérale, profils, fenêtres
+src/ui/Games.tsx           profils par jeu (application)
+src/desktop.ts             pont vers l'application de bureau
+electron/                  application Windows : fenêtre, zone de notification, WebHID, premier plan
 src/fonts/                 polices embarquées (OFL)
 ```

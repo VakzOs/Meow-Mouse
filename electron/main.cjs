@@ -1,0 +1,276 @@
+// Pulsar-Vak : application de bureau (Windows).
+// La fenêtre affiche la même interface que la page web (dossier dist/). En plus :
+//   - WebHID sans sélecteur : les souris Pulsar sont autorisées d'office ;
+//   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
+//   - le programme au premier plan est surveillé pour changer de profil selon le jeu ;
+//   - lancement possible au démarrage de Windows (caché).
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
+const { spawn, execFile } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+
+const VENDOR_IDS = [0x3710, 0x3554]
+const DIST = path.join(__dirname, '..', 'dist')
+const HIDDEN_ARG = '--cache'
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+
+if (!app.requestSingleInstanceLock()) app.quit()
+
+let win = null
+let tray = null
+let quitting = false
+let status = { profile: 0, battery: null, charging: false, names: {} }
+
+// ── Réglages du bureau (profils par jeu, démarrage) ──
+
+const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [] }
+
+function readConfig() {
+  try {
+    const c = JSON.parse(fs.readFileSync(configFile(), 'utf8'))
+    return { ...DEFAULT_CONFIG, ...c, rules: Array.isArray(c.rules) ? c.rules : [] }
+  } catch {
+    return { ...DEFAULT_CONFIG }
+  }
+}
+
+function writeConfig(c) {
+  const clean = {
+    enabled: !!c.enabled,
+    defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
+    rules: (Array.isArray(c.rules) ? c.rules : [])
+      .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
+      .map((r) => ({ exe: r.exe.trim().replace(/\.exe$/i, ''), profile: r.profile })),
+  }
+  fs.mkdirSync(path.dirname(configFile()), { recursive: true })
+  fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
+  return clean
+}
+
+// ── Programme au premier plan (PowerShell, sans module natif) ──
+
+const FOREGROUND_PS = `
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class PvFg {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+}
+"@
+$last = $null
+while ($true) {
+  $n = ''
+  try {
+    $p = [uint32]0
+    [void][PvFg]::GetWindowThreadProcessId([PvFg]::GetForegroundWindow(), [ref]$p)
+    if ($p -ne 0) { $n = (Get-Process -Id $p -ErrorAction Stop).ProcessName }
+  } catch {}
+  if ($n -ne $last) { $last = $n; [Console]::Out.WriteLine($n); [Console]::Out.Flush() }
+  Start-Sleep -Milliseconds 1000
+}
+`
+
+const encodePs = (s) => Buffer.from(s, 'utf16le').toString('base64')
+let watcher = null
+let foreground = ''
+
+function startWatcher() {
+  if (process.platform !== 'win32' || watcher) return
+  watcher = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePs(FOREGROUND_PS)], { windowsHide: true })
+  let buf = ''
+  watcher.stdout.on('data', (d) => {
+    buf += d.toString()
+    let i
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const name = buf.slice(0, i).trim()
+      buf = buf.slice(i + 1)
+      foreground = name
+      win?.webContents.send('foreground', name)
+    }
+  })
+  watcher.on('exit', () => {
+    watcher = null
+    if (!quitting) setTimeout(startWatcher, 5000)
+  })
+}
+
+function listWindows() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve([])
+    const ps = "Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object ProcessName, MainWindowTitle | ConvertTo-Json -Compress"
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, out) => {
+      if (err) return resolve([])
+      try {
+        const v = JSON.parse(out || '[]')
+        const arr = Array.isArray(v) ? v : [v]
+        const seen = new Set()
+        resolve(
+          arr
+            .map((p) => ({ name: String(p.ProcessName), title: String(p.MainWindowTitle) }))
+            .filter((p) => !seen.has(p.name.toLowerCase()) && seen.add(p.name.toLowerCase()))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        )
+      } catch {
+        resolve([])
+      }
+    })
+  })
+}
+
+// ── Fenêtre et zone de notification ──
+
+function iconPath() {
+  return path.join(__dirname, 'icon.png')
+}
+
+function showWindow() {
+  if (!win) return createWindow(true)
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+function createWindow(show) {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 980,
+    minHeight: 640,
+    show,
+    title: 'Pulsar-Vak',
+    icon: iconPath(),
+    backgroundColor: '#F4F4F1',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      // La fenêtre cachée doit continuer à changer de profil.
+      backgroundThrottling: false,
+    },
+  })
+  win.removeMenu()
+  win.loadURL('app://pulsar-vak/index.html')
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('app://')) {
+      e.preventDefault()
+      if (/^https:\/\//.test(url)) shell.openExternal(url)
+    }
+  })
+  win.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault()
+      win.hide()
+    }
+  })
+  win.on('closed', () => (win = null))
+}
+
+const profileName = (p) => status.names?.[p] || `Profil ${p}`
+
+function updateTray() {
+  if (!tray) return
+  const cfg = readConfig()
+  const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' ⚡' : ''}`
+  tray.setToolTip(`Pulsar-Vak${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Ouvrir Pulsar-Vak', click: showWindow },
+      { type: 'separator' },
+      ...[1, 2, 3, 4, 5, 6].map((p) => ({
+        label: profileName(p),
+        type: 'radio',
+        checked: status.profile === p,
+        enabled: !!status.profile,
+        click: () => win?.webContents.send('tray-profile', p),
+      })),
+      { type: 'separator' },
+      {
+        label: 'Profils automatiques selon le jeu',
+        type: 'checkbox',
+        checked: cfg.enabled,
+        click: (item) => {
+          const c = writeConfig({ ...readConfig(), enabled: item.checked })
+          win?.webContents.send('config', c)
+        },
+      },
+      {
+        label: 'Lancer au démarrage de Windows',
+        type: 'checkbox',
+        checked: app.getLoginItemSettings().openAtLogin,
+        click: (item) => setAutoStart(item.checked),
+      },
+      { type: 'separator' },
+      { label: 'Quitter', click: () => { quitting = true; app.quit() } },
+    ]),
+  )
+}
+
+function setAutoStart(on) {
+  app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN_ARG] })
+  updateTray()
+}
+
+// ── WebHID : autoriser les souris Pulsar sans sélecteur ──
+
+function setupHid() {
+  const ses = session.defaultSession
+  const allowed = (d) => d && VENDOR_IDS.includes(d.vendorId)
+  ses.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault()
+    const d = details.deviceList.find(allowed)
+    callback(d ? d.deviceId : '')
+  })
+  ses.setPermissionCheckHandler((_wc, permission) => permission === 'hid')
+  ses.setDevicePermissionHandler((details) => details.deviceType === 'hid' && allowed(details.device))
+}
+
+app.on('second-instance', showWindow)
+
+app.whenReady().then(() => {
+  protocol.handle('app', (req) => {
+    const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
+    const file = path.normalize(path.join(DIST, rel))
+    if (!file.startsWith(DIST)) return new Response('interdit', { status: 403 })
+    return net.fetch(pathToFileURL(file).toString())
+  })
+  setupHid()
+
+  ipcMain.handle('config:get', () => readConfig())
+  ipcMain.handle('config:set', (_e, c) => {
+    const clean = writeConfig(c)
+    updateTray()
+    return clean
+  })
+  ipcMain.handle('windows:list', () => listWindows())
+  ipcMain.handle('foreground:get', () => foreground)
+  ipcMain.handle('autostart:get', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('autostart:set', (_e, on) => setAutoStart(!!on))
+  ipcMain.on('status', (_e, s) => {
+    status = { ...status, ...s }
+    updateTray()
+  })
+
+  const hidden = process.argv.includes(HIDDEN_ARG)
+  createWindow(!hidden)
+  tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }))
+  tray.on('click', showWindow)
+  updateTray()
+  startWatcher()
+})
+
+app.on('before-quit', () => {
+  quitting = true
+  watcher?.kill()
+})
+app.on('window-all-closed', () => {
+  // Rien : l'appli reste dans la zone de notification.
+})

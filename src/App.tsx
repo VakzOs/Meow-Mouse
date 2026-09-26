@@ -9,6 +9,8 @@ import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
+import { desktop, profileFor, type AutoConfig } from './desktop'
+import Games from './ui/Games'
 import Macros from './ui/Macros'
 import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
@@ -19,7 +21,7 @@ interface LogLine {
   msg: string
 }
 
-type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'log' | 'tester'
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'log' | 'tester'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, taux d’interrogation et capteur.' },
@@ -27,10 +29,12 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'led', label: 'Éclairage', icon: ICONS.led, subtitle: 'Effet, luminosité et couleur de chaque palier.' },
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
+  { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
-const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros']
+const NAV_SHOWN = NAV.filter((n) => n.id !== 'games' || desktop)
+const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros', 'games']
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
@@ -38,6 +42,13 @@ const FILTERS: HIDDeviceFilter[] = [
   ...FUSION_PRODUCT_IDS.map((productId) => ({ vendorId: FUSION_VENDOR_ID, productId })),
   ...VENDOR_IDS.map((vendorId) => ({ vendorId })),
 ]
+
+/** Appareils Pulsar déjà autorisés (l'application de bureau les autorise d'office). */
+async function pulsarDevices(): Promise<HIDDevice[]> {
+  if (!('hid' in navigator)) return []
+  const all = await navigator.hid.getDevices()
+  return all.filter((d) => FILTERS.some((f) => f.vendorId === d.vendorId && (f.productId === undefined || f.productId === d.productId)))
+}
 
 function describeCollections(d: HIDDevice): string {
   return JSON.stringify(
@@ -104,6 +115,8 @@ export default function App() {
   const [writing, setWriting] = useState(false)
   const [names, setNames] = useState(loadNames)
   const [modal, setModal] = useState<'rename' | 'copy' | 'restore' | null>(null)
+  const [autoConfig, setAutoConfig] = useState<AutoConfig | null>(null)
+  const [foreground, setForeground] = useState('')
 
   useEffect(() => {
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
@@ -200,7 +213,8 @@ export default function App() {
   const connect = async () => {
     let devices: HIDDevice[]
     try {
-      devices = await navigator.hid.requestDevice({ filters: FILTERS })
+      devices = desktop ? await pulsarDevices() : []
+      if (!devices.length) devices = await navigator.hid.requestDevice({ filters: FILTERS })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       return
@@ -268,6 +282,55 @@ export default function App() {
     }
   }, [fusionMouse])
 
+  // ── Application de bureau : connexion automatique, zone de notification, profils par jeu ──
+  const connectRef = useRef(connect)
+  connectRef.current = connect
+  const fusionRef = useRef(fusion)
+  fusionRef.current = fusion
+  useEffect(() => {
+    if (!desktop) return
+    desktop.getConfig().then(setAutoConfig)
+    desktop.getForeground().then(setForeground)
+    const offs = [desktop.onForeground(setForeground), desktop.onConfig(setAutoConfig)]
+    // Au lancement, puis quand le dongle est rebranché.
+    pulsarDevices().then((d) => { if (d.length) connectRef.current() })
+    const onConnect = () => !fusionRef.current && setTimeout(() => connectRef.current(), 1000)
+    navigator.hid?.addEventListener('connect', onConnect)
+    return () => {
+      offs.forEach((off) => off())
+      navigator.hid?.removeEventListener('connect', onConnect)
+    }
+  }, [])
+
+  const saveAutoConfig = async (c: AutoConfig) => {
+    setAutoConfig(c)
+    setAutoConfig(await desktop!.setConfig(c))
+  }
+
+  useEffect(() => {
+    desktop?.setStatus({
+      profile: fusion && !fusion.demo ? fusion.snap.activeProfile : 0,
+      battery: fusion && !fusion.demo ? fusion.snap.battery?.level ?? null : null,
+      charging: !!fusion?.snap.battery?.charging,
+      names,
+    })
+  }, [fusion, names])
+
+  const switchRef = useRef<(p: number) => Promise<void>>(async () => {})
+  useEffect(() => desktop?.onTrayProfile((p) => switchRef.current(p)), [])
+
+  // Un seul essai par changement de programme au premier plan (pas de boucle si la souris dort).
+  const tried = useRef('')
+  useEffect(() => {
+    if (!autoConfig || !fusion || fusion.demo || busy || writing) return
+    const target = profileFor(autoConfig, foreground)
+    const key = `${foreground}>${target}`
+    if (target === null || target === fusion.snap.activeProfile || tried.current === key) return
+    tried.current = key
+    addLog('info', `Profil automatique : ${foreground} → profil ${target}`)
+    switchRef.current(target)
+  }, [autoConfig, foreground, fusion, busy, writing, addLog])
+
   const toggleEditing = () => {
     if (!fusion) return
     const next = !editing
@@ -307,6 +370,8 @@ export default function App() {
     }
   }
 
+  switchRef.current = switchProfile
+
   const nameOf = (p: number) => names[p]?.trim() || `Profil ${p}`
   const rename = (p: number, name: string) => {
     const next = { ...names, [p]: name.trim().slice(0, 24) }
@@ -332,7 +397,7 @@ export default function App() {
         <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} />
 
         <nav className="nav" aria-label="Réglages">
-          {NAV.map((n) => (
+          {NAV_SHOWN.map((n) => (
             <button key={n.id} aria-current={section === n.id ? 'page' : undefined} onClick={() => setSection(n.id)}>
               <Icon d={n.icon} />
               {n.label}
@@ -398,9 +463,9 @@ export default function App() {
           <div>
             <h1>{current.label}</h1>
             <p>
-              {fusion && ro && NEEDS_MOUSE.includes(section)
+              {fusion && ro && NEEDS_MOUSE.includes(section) && section !== 'games'
                 ? 'Lecture seule : rien ne sera écrit sur la souris. Active « Modifier » pour changer les réglages.'
-                : current.subtitle + (NEEDS_MOUSE.includes(section) ? ' Chaque modification est relue sur la souris.' : '')}
+                : current.subtitle + (NEEDS_MOUSE.includes(section) && section !== 'games' ? ' Chaque modification est relue sur la souris.' : '')}
             </p>
           </div>
           {fusion?.demo && <span className="notice">Mode démo : données simulées, aucune souris n'est lue.</span>}
@@ -417,6 +482,7 @@ export default function App() {
             {section === 'btns' && <Buttons mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'led' && <Lighting mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'power' && <Power mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'games' && autoConfig && <Games config={autoConfig} onChange={saveAutoConfig} foreground={foreground} activeProfile={snap.activeProfile} nameOf={nameOf} />}
             {section === 'macros' && <Macros key={fusion.snap.activeProfile + (fusion.demo ? 'd' : 'r')} mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
           </>
         )}
