@@ -720,7 +720,14 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseV
             <span>{bat.level} %</span>
           </div>
           <span className="muted" style={{ fontSize: 11 }}>
-            {bat.charging ? (bat.level >= 100 ? '⚡ Chargée' : '⚡ En charge') : 'Sur batterie'}
+            {bat.charging ? (
+              <span className="charging">
+                <Icon d={ICONS.plug} size={12} />
+                {bat.level >= 100 ? 'Chargée' : 'En charge'}
+              </span>
+            ) : (
+              'Sur batterie'
+            )}
             {bat.charging && bat.level < 100 && (() => {
               const eta = chargeEta(charge, bat.level)
               return eta === null ? ' · estimation en cours…' : ` · 100 % dans ~${formatEta(eta)}`

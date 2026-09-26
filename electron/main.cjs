@@ -264,7 +264,7 @@ const profileName = (p) => status.names?.[p] || `Profil ${p}`
 function updateTray() {
   if (!tray) return
   const cfg = readConfig()
-  const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' ⚡' : ''}`
+  const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' (en charge)' : ''}`
   tray.setToolTip(`PULSAR/VAK${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
