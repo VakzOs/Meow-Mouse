@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.4 — lecture, écritures et sauvegardes (protocole Fusion).** Lit le profil
+**v0.5 — lecture, écritures, sauvegardes, LED et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -18,8 +18,15 @@ relue pour vérification. Tant que ce mode n'est pas activé, rien n'est écrit.
 **Sauvegarde / restauration** : « Sauvegarder les réglages » télécharge un
 fichier JSON (format `pulsar-vak/f01-profil`, version 1). « Restaurer » (mode
 Modifier) le valide, affiche les différences avec la souris, puis n'écrit que
-ce qui change. LED, couleurs et boutons sont gardés dans le fichier mais pas
-encore restaurés.
+ce qui change, y compris la LED et les couleurs. Les boutons sont gardés dans le
+fichier mais pas encore restaurés.
+
+**LED** : effet (éteint, fixe, respiration), luminosité, vitesse de
+respiration et couleur de chaque palier DPI.
+
+**Testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
+boutons, crans de molette, détection des doubles-clics parasites (seuil
+réglable, 80 ms par défaut) et mesure de la fréquence réelle en mouvement.
 
 Deux protocoles, choisis automatiquement :
 
@@ -47,7 +54,7 @@ logiciel à la fois doit lui parler.
 | 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris (sauf valeurs DPI et bascules) |
-| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs · boutons · macros | en cours |
+| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons · macros | en cours |
 | 5 | Ce qui fait la différence (profils par jeu, tests de polling et de clic…) | |
 | 6 | PWA, hébergement | |
 
@@ -58,5 +65,6 @@ src/fusion/                protocole Fusion (dongle 3710:5404) : trames, pilote,
 src/protocol/              protocole Bibimbap (report ID 8)
 src/model.ts               vue commune aux deux protocoles
 src/FusionEditor.tsx       édition des réglages (protocole Fusion)
+src/MouseTester.tsx        testeur de boutons, molette et polling
 src/App.tsx                interface
 ```

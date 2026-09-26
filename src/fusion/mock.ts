@@ -88,6 +88,9 @@ export class MockFeinmannDongle implements FeatureHidLike {
       case '8:5:3': s.powerSaving = d[0] | (d[1] << 8); break
       case '7:2:3': s.lod = d[1]; break
       case '5:1:2': s.activeStage = d[0]; break
+      case '5:5:5': s.colors[d[0] - 1] = [d[1], d[2], d[3]]; break
+      case '3:3:3': s.brightness = d[1]; break
+      case '3:4:15': s.effect = d[1]; s.speedRaw = d[4]; break
       case '5:4:33': {
         s.activeStage = d[0]
         s.dpis = Array.from({ length: d[1] }, (_, i) => d[2 + 5 * i + 1] | (d[2 + 5 * i + 2] << 8))

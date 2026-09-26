@@ -201,3 +201,39 @@ button.icon { background: transparent; color: var(--muted); padding: 2px 6px; fo
 .restore input[type='file'] { color: var(--muted); font-size: 13px; }
 .diff { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .diff td:last-child { text-align: left; }
+
+.colors { display: flex; gap: 8px; flex-wrap: wrap; }
+input[type='color'] {
+  width: 40px; height: 32px; padding: 2px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg); cursor: pointer;
+}
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs button {
+  background: transparent; color: var(--muted); border-radius: 8px 8px 0 0;
+  border-bottom: 2px solid transparent; font-weight: 500;
+}
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+
+.tester { display: flex; flex-direction: column; gap: 12px; }
+.tester h2 { margin: 0; }
+.test-zone {
+  border: 1px dashed var(--accent-dim); border-radius: 12px; padding: 16px;
+  display: flex; flex-direction: column; gap: 16px; user-select: none; cursor: crosshair;
+  min-height: 320px; outline: none;
+}
+.test-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.test-btn {
+  border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  display: flex; flex-direction: column; gap: 4px; transition: background 0.05s;
+}
+.test-btn .name { font-size: 13px; color: var(--muted); }
+.test-btn .count { font-size: 24px; font-weight: 700; }
+.test-btn.down { background: var(--accent); border-color: var(--accent); }
+.test-btn.down .name, .test-btn.down .muted { color: #fff; }
+.test-btn.warn { border-color: var(--warn); }
+.chatter { color: var(--warn); font-size: 12px; font-weight: 600; }
+.test-rate { display: flex; gap: 32px; align-items: flex-end; flex-wrap: wrap; }
+.test-rate p { flex: 1; min-width: 220px; margin: 0; }
+.tester-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tester-footer input { width: 70px; }

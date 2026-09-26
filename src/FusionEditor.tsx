@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { diffBackup, parseBackup, type Backup, type Change } from './fusion/backup'
 import type { FeinmannF01, FusionSnapshot } from './fusion/device'
-import { LIMITS, POLLING_TO_BYTE } from './fusion/protocol'
+import { LED_EFFECTS, LIMITS, POLLING_TO_BYTE } from './fusion/protocol'
 
 interface Props {
   mouse: FeinmannF01
@@ -168,8 +168,11 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
 
       <div className="field">
         <label>Debounce</label>
-        <DebounceInput
+        <RangeInput
           value={snap.debounceMs}
+          min={LIMITS.debounce.min}
+          max={LIMITS.debounce.max}
+          format={(v) => `${v} ms`}
           disabled={busy}
           onCommit={(ms) => apply('Debounce', () => mouse.setDebounce(ms), (s, v) => ({ ...s, debounceMs: v }))}
         />
@@ -219,6 +222,78 @@ export default function FusionEditor({ mouse, snap, onChange }: Props) {
             ))}
         </select>
       </div>
+
+      <div className="field">
+        <label>Couleurs des paliers</label>
+        <div className="colors">
+          {snap.dpi.stages.map((st, i) => (
+            <ColorInput
+              key={i}
+              value={st.color ?? '#000000'}
+              disabled={busy}
+              title={`Palier ${i + 1} (${st.x} DPI)`}
+              onCommit={(c) =>
+                apply(`Couleur du palier ${i + 1}`, () => mouse.setStageColor(i + 1, c, profile), (s, v) => ({
+                  ...s,
+                  dpi: { ...s.dpi, stages: s.dpi.stages.map((x, j) => (j === i ? { ...x, color: v } : x)) },
+                }))
+              }
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Effet LED</label>
+        <div className="seg">
+          {Object.entries(LED_EFFECTS).map(([code, name]) => (
+            <button
+              key={code}
+              className={Number(code) === snap.led.effectCode ? 'on' : ''}
+              disabled={busy}
+              onClick={() =>
+                apply('Effet LED', () => mouse.setLed({ effectCode: Number(code) }, profile), (s, v) => ({
+                  ...s,
+                  led: { ...s.led, effectCode: v.effectCode, effect: LED_EFFECTS[v.effectCode], breatheSpeed: v.breatheSpeed },
+                }))
+              }
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Luminosité LED</label>
+        <RangeInput
+          value={snap.led.brightness}
+          min={LIMITS.brightness.min}
+          max={LIMITS.brightness.max}
+          format={(v) => `${Math.round((v / 255) * 100)} %`}
+          disabled={busy || snap.led.brightness < 0}
+          onCommit={(v) => apply('Luminosité LED', () => mouse.setBrightness(v, profile), (s, b) => ({ ...s, led: { ...s.led, brightness: b } }))}
+        />
+      </div>
+
+      {snap.led.effectCode === 2 && (
+        <div className="field">
+          <label>Vitesse de respiration</label>
+          <RangeInput
+            value={snap.led.breatheSpeed}
+            min={LIMITS.breatheSpeed.min}
+            max={LIMITS.breatheSpeed.max}
+            format={(v) => `${v} %`}
+            disabled={busy}
+            onCommit={(v) =>
+              apply('Vitesse de respiration', () => mouse.setLed({ breatheSpeed: v }, profile), (s, r) => ({
+                ...s,
+                led: { ...s.led, breatheSpeed: r.breatheSpeed },
+              }))
+            }
+          />
+        </div>
+      )}
 
       <Restore snap={snap} busy={busy} onApply={async (changes) => {
         let cur = snap
@@ -310,22 +385,47 @@ function Toggle({ label, value, disabled, onChange }: { label: string; value: bo
   )
 }
 
-function DebounceInput({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (v: number) => void }) {
+interface RangeProps {
+  value: number
+  min: number
+  max: number
+  format: (v: number) => string
+  disabled: boolean
+  onCommit: (v: number) => void
+}
+
+/** Curseur qui n'écrit qu'au relâchement (une seule écriture radio). */
+function RangeInput({ value, min, max, format, disabled, onCommit }: RangeProps) {
   const [v, setV] = useState(value)
   useEffect(() => setV(value), [value])
   return (
     <div className="range">
       <input
         type="range"
-        min={LIMITS.debounce.min}
-        max={LIMITS.debounce.max}
+        min={min}
+        max={max}
         value={v}
         disabled={disabled}
         onChange={(e) => setV(Number(e.target.value))}
         onPointerUp={() => v !== value && onCommit(v)}
         onKeyUp={() => v !== value && onCommit(v)}
       />
-      <span>{v} ms</span>
+      <span>{format(v)}</span>
     </div>
   )
+}
+
+/** Sélecteur de couleur qui n'écrit qu'à la fermeture du sélecteur (événement « change »). */
+function ColorInput({ value, disabled, title, onCommit }: { value: string; disabled: boolean; title: string; onCommit: (c: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const commit = useRef(onCommit)
+  commit.current = onCommit
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const onChange = () => el.value.toLowerCase() !== value.toLowerCase() && commit.current(el.value)
+    el.addEventListener('change', onChange)
+    return () => el.removeEventListener('change', onChange)
+  }, [value])
+  return <input ref={ref} type="color" defaultValue={value} key={value} disabled={disabled} title={title} />
 }
