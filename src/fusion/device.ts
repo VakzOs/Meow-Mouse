@@ -316,11 +316,21 @@ export class FeinmannF01 {
 
   // ── Macros (catégorie 0x06 ; l'octet 6 porte le numéro de macro) ──
 
-  /** Numéros des macros enregistrées. */
+  /**
+   * Numéros des macros enregistrées. La réponse de 06/82/38 ne donne que leur
+   * nombre (octet 6) : les octets suivants sont des restes de la réponse
+   * précédente (vérifié sur captures). On interroge donc chaque emplacement :
+   * une longueur non nulle = macro présente.
+   */
   async listMacros(): Promise<number[]> {
-    const r = await this.query({ cat: 0x06, reg: 0x02, sub: 0x38, profile: 0 })
-    const count = Math.min(r[6], MACRO_LIMITS.maxId)
-    return Array.from(r.subarray(12, 12 + count)).filter((id) => id >= 1 && id <= MACRO_LIMITS.maxId)
+    const ids: number[] = []
+    for (let id = 1; id <= MACRO_LIMITS.maxId; id++) if ((await this.macroLength(id)) > 0) ids.push(id)
+    return ids
+  }
+
+  /** Nombre de macros annoncé par la souris (06/82/38, octet 6), pour le diagnostic. */
+  async macroCount(): Promise<number> {
+    return (await this.query({ cat: 0x06, reg: 0x02, sub: 0x38, profile: 0 }))[6]
   }
 
   async macroLength(id: number): Promise<number> {
@@ -391,18 +401,16 @@ export class FeinmannF01 {
     checkInt('Macro', id, 1, MACRO_LIMITS.maxId)
     await this.command({ cat: 0x06, reg: 0x04, sub: 0x02, profile: id, payload: [] })
     await sleep(this.verifyDelayMs)
-    if (!(await this.listMacros()).includes(id)) {
-      this.log('info', `Macro ${id} supprimée par réinitialisation (vérifié)`)
+    if ((await this.macroLength(id)) === 0) {
+      this.log('info', `Macro ${id} supprimée par réinitialisation (vérifié, ${await this.macroCount()} macro(s) annoncée(s))`)
       return
     }
-    this.log('info', `Macro ${id} toujours listée après réinitialisation : écriture d'une longueur nulle`)
+    this.log('info', `Macro ${id} toujours présente après réinitialisation : écriture d'une longueur nulle`)
     await this.command({ cat: 0x06, reg: 0x03, sub: 0x06, profile: id, payload: [0, 0] })
     await sleep(this.verifyDelayMs)
-    if ((await this.listMacros()).includes(id)) {
-      const len = await this.macroLength(id)
-      throw new WriteVerifyError(`Macro ${id} toujours présente sur la souris (longueur relue : ${len} octets)`)
-    }
-    this.log('info', `Macro ${id} supprimée (vérifié)`)
+    const len = await this.macroLength(id)
+    if (len !== 0) throw new WriteVerifyError(`Macro ${id} toujours présente sur la souris (longueur relue : ${len} octets)`)
+    this.log('info', `Macro ${id} supprimée (vérifié, ${await this.macroCount()} macro(s) annoncée(s))`)
   }
 
   async activeStage(profile: number): Promise<number> {

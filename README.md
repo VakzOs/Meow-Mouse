@@ -41,7 +41,8 @@ bouton en 3 modes : N fois, tant que le bouton est appuyé, jusqu'au prochain
 appui.
 
 **Application Windows** (Electron) : installateur `Pulsar-Vak-Setup-x.y.z.exe`
-publié dans les Releases à chaque version (construit par GitHub Actions). La
+construit sur le PC par `construire-windows.bat` (workflow GitHub Actions
+disponible en lancement manuel). La
 souris est connectée automatiquement, sans sélecteur. Fermer la fenêtre laisse
 l'appli dans la zone de notification (menu : profils, profils automatiques,
 démarrage avec Windows, quitter).
@@ -73,8 +74,9 @@ Deux protocoles, choisis automatiquement :
 
 - **Fichier autonome** : `npm run build:single`, puis ouvrir
   `dist-single/pulsar-vak.html` dans Chrome ou Edge (double-clic).
-- **Application Windows** : installateur dans les Releases du dépôt, ou
-  `npm run dist:win` sur Windows. Lancer sans installer : `npm run app`.
+- **Application Windows** : sur le PC, double-clic sur `construire-windows.bat`
+  (Node.js LTS et Git requis) : met à jour le code, puis crée
+  `release\Pulsar-Vak-Setup-x.y.z.exe`. Lancer sans installer : `npm run app`.
 - **Développement** : `npm install`, puis `npm run dev`.
 - **Tests** : `npm test` (protocole et souris simulée).
 

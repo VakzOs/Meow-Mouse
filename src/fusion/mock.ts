@@ -183,8 +183,8 @@ export class MockFeinmannDongle implements FeatureHidLike {
       case '4:1:6': put(8, ...(s.buttons[q[7]] ?? [0, 0, 0])); break
       case '6:2:56': {
         const ids = [...this.macros.keys()].filter((id) => this.macros.get(id)!.length > 0).sort()
+        // Comme la vraie souris : seulement le nombre, pas les numéros.
         r[6] = ids.length
-        put(12, ...ids)
         break
       }
       case '6:3:6': { const m = this.macros.get(q[6]); put(7, (m?.length ?? 0) >> 8, (m?.length ?? 0) & 0xff); break }
