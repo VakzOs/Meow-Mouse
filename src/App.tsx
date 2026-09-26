@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import FusionEditor from './FusionEditor'
 import MouseTester from './MouseTester'
 import { backupFileName, toBackup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
-import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID } from './fusion/protocol'
+import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
 import { fromBibimbap, fromFusion, type MouseView, type Row } from './model'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
@@ -60,6 +60,14 @@ export default function App() {
   const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState<'config' | 'tester'>('config')
+
+  // Libellés des touches selon la disposition du clavier (AZERTY…), si le navigateur le permet.
+  useEffect(() => {
+    const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard
+    kb?.getLayoutMap?.()
+      .then((map) => setKeyboardLayout((code) => map.get(code)))
+      .catch(() => {})
+  }, [])
 
   const addLog = useCallback((dir: LogDirection, msg: string) => {
     logRef.current = [...logRef.current.slice(-1999), { t: performance.now(), dir, msg }]

@@ -237,3 +237,13 @@ input[type='color'] {
 .test-rate p { flex: 1; min-width: 220px; margin: 0; }
 .tester-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tester-footer input { width: 70px; }
+
+.buttons-field { align-items: start; }
+.button-list { display: flex; flex-direction: column; gap: 8px; }
+.button-row { display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: center; font-size: 14px; }
+.button-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+input.capture {
+  background: var(--bg); color: var(--text); border: 1px solid var(--accent);
+  border-radius: 8px; padding: 7px 10px; font-size: 14px; width: 220px;
+}
+@media (max-width: 600px) { .button-row { grid-template-columns: 1fr; gap: 4px; } }

@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.5 — lecture, écritures, sauvegardes, LED et testeur (protocole Fusion).** Lit le profil
+**v0.6 — lecture, écritures, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -18,8 +18,13 @@ relue pour vérification. Tant que ce mode n'est pas activé, rien n'est écrit.
 **Sauvegarde / restauration** : « Sauvegarder les réglages » télécharge un
 fichier JSON (format `pulsar-vak/f01-profil`, version 1). « Restaurer » (mode
 Modifier) le valide, affiche les différences avec la souris, puis n'écrit que
-ce qui change, y compris la LED et les couleurs. Les boutons sont gardés dans le
-fichier mais pas encore restaurés.
+ce qui change : réglages, LED, couleurs et boutons.
+
+**Boutons** : réaffectation des 5 boutons + bouton DPI (souris, DPI ±/boucle,
+molette, profil, multimédia, double-clic, désactivé, raccourci clavier capturé
+au clavier). Garde-fous : clic gauche verrouillé, affectations inconnues
+refusées, retour automatique à l'ancienne affectation si la relecture échoue,
+bouton « Boutons d'usine ».
 
 **LED** : effet (éteint, fixe, respiration), luminosité, vitesse de
 respiration et couleur de chaque palier DPI.
@@ -53,8 +58,8 @@ logiciel à la fois doit lui parler.
 |---|---|---|
 | 1 | Protocole (Fusion pour la F01, Bibimbap pour les autres) | ✅ |
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
-| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris (sauf valeurs DPI et bascules) |
-| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons · macros | en cours |
+| 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
+| 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (à valider en réel) · macros | en cours |
 | 5 | Ce qui fait la différence (profils par jeu, tests de polling et de clic…) | |
 | 6 | PWA, hébergement | |
 

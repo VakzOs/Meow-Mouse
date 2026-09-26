@@ -139,3 +139,23 @@ describe('restauration LED et couleurs', () => {
     expect(() => parseBackup(JSON.stringify(b))).toThrow('Couleur du palier 1')
   })
 })
+
+describe('restauration des boutons', () => {
+  it('restaure les boutons, jamais le clic gauche', async () => {
+    const src = realF01()
+    src.state.buttons[4] = [9, 1, 0]
+    src.state.buttons[1] = [1, 2, 0] // sauvegarde (hypothétique) avec un clic gauche modifié
+    const saved = toBackup(await writableMouse(src).m.readAll(), 'test')
+    const { m, dev } = writableMouse(realF01())
+    const changes = diffBackup(await m.readAll(), parseBackup(JSON.stringify(saved)))
+    expect(changes.map((c) => c.label)).toEqual(['Bouton Latéral avant'])
+    await changes[0].apply(m, 1)
+    expect(dev.state.buttons[4]).toEqual([9, 1, 0])
+    expect(dev.state.buttons[1]).toEqual([1, 1, 0])
+  })
+
+  it('refuse une affectation inconnue dans le fichier', () => {
+    const b = { ...toBackupFixture(), extra: { colors: [], buttons: [{ id: 2, label: 'x', raw: [7, 7, 7] }] } }
+    expect(() => parseBackup(JSON.stringify(b))).toThrow('Affectation non reconnue')
+  })
+})
