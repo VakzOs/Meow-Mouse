@@ -59,7 +59,8 @@ export interface FusionSnapshot {
   lowPowerThreshold: number
   powerSavingSeconds: number
   dpi: { active: number; count: number; stages: { x: number; y: number; color: string | null }[] }
-  led: { effect: string; brightness: number; breatheSpeed: number }
+  /** effectCode : 0 éteint, 1 fixe, 2 respiration (-1 si non lu). */
+  led: { effect: string; effectCode: number; brightness: number; breatheSpeed: number }
   buttons: { id: number; label: string; binding: string; raw: [number, number, number] }[]
   /** Réglages qui n'ont pas répondu. */
   errors: string[]
@@ -220,6 +221,50 @@ export class FeinmannF01 {
     return this.writeVerified('Paliers DPI', { cat: 0x05, reg: 0x04, sub: 0x21, profile, payload }, read, { active, dpis })
   }
 
+  async setStageColor(stage: number, color: string, profile: number) {
+    checkProfile(profile)
+    checkInt('Palier', stage, 1, LIMITS.stages.max)
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)
+    if (!m) throw new RangeError(`Couleur invalide : ${color}`)
+    const rgb = m.slice(1).map((h) => parseInt(h, 16))
+    const hex = color.toLowerCase()
+    return this.writeVerified(
+      `Couleur du palier ${stage}`,
+      { cat: 0x05, reg: 0x05, sub: 0x05, profile, payload: [stage, ...rgb] },
+      () => this.stageColor(stage, profile),
+      hex,
+    )
+  }
+
+  async setBrightness(value: number, profile: number) {
+    checkProfile(profile)
+    checkInt('Luminosité', value, LIMITS.brightness.min, LIMITS.brightness.max)
+    return this.writeVerified('Luminosité LED', { cat: 0x03, reg: 0x03, sub: 0x03, profile, payload: [0x01, value] }, () => this.brightness(profile), value)
+  }
+
+  /**
+   * Effet et vitesse partagent la même commande : on relit le bloc pour ne
+   * modifier que le champ demandé.
+   */
+  async setLed(change: { effectCode?: number; breatheSpeed?: number }, profile: number) {
+    checkProfile(profile)
+    const cur = await this.ledBlock(profile)
+    const effectCode = change.effectCode ?? cur.effectCode
+    const breatheSpeed = change.breatheSpeed ?? cur.breatheSpeed
+    checkInt('Effet LED', effectCode, 0, 2)
+    checkInt('Vitesse de respiration', breatheSpeed, LIMITS.breatheSpeed.min, LIMITS.breatheSpeed.max)
+    const read = async () => {
+      const b = await this.ledBlock(profile)
+      return { effectCode: b.effectCode, breatheSpeed: b.breatheSpeed }
+    }
+    return this.writeVerified(
+      'LED',
+      { cat: 0x03, reg: 0x04, sub: 0x0f, profile, payload: [0x01, effectCode, 0x00, 0x00, 100 - breatheSpeed] },
+      read,
+      { effectCode, breatheSpeed },
+    )
+  }
+
   async activeStage(profile: number): Promise<number> {
     return (await this.query({ cat: 0x05, reg: 0x01, sub: 0x02, profile }))[7]
   }
@@ -297,7 +342,7 @@ export class FeinmannF01 {
 
   async ledBlock(profile: number) {
     const r = await this.query({ cat: 0x03, reg: 0x04, sub: 0x0f, profile, payload: [0x01] })
-    return { effect: LED_EFFECTS[r[8]] ?? `Inconnu (${r[8]})`, breatheSpeed: 100 - r[11] }
+    return { effect: LED_EFFECTS[r[8]] ?? `Inconnu (${r[8]})`, effectCode: r[8], breatheSpeed: 100 - r[11] }
   }
 
   async button(id: number, profile: number): Promise<[number, number, number]> {
@@ -327,7 +372,7 @@ export class FeinmannF01 {
       const color = await safe(`Couleur palier ${i + 1}`, () => this.stageColor(i + 1, p), null)
       stages.push({ ...dpi.stages[i], color })
     }
-    const led = await safe('LED', () => this.ledBlock(p), { effect: '—', breatheSpeed: 0 })
+    const led = await safe('LED', () => this.ledBlock(p), { effect: '—', effectCode: -1, breatheSpeed: 0 })
     const buttons = []
     for (const b of BUTTONS) {
       const raw = await safe(`Bouton ${b.label}`, () => this.button(b.id, p), null)

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import FusionEditor from './FusionEditor'
+import MouseTester from './MouseTester'
 import { backupFileName, toBackup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
@@ -58,6 +59,7 @@ export default function App() {
   const closeRef = useRef<(() => Promise<void>) | null>(null)
   const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
+  const [tab, setTab] = useState<'config' | 'tester'>('config')
 
   const addLog = useCallback((dir: LogDirection, msg: string) => {
     logRef.current = [...logRef.current.slice(-1999), { t: performance.now(), dir, msg }]
@@ -202,137 +204,152 @@ export default function App() {
         <span className={`badge ${editing ? 'edit' : ''}`}>{editing ? 'Modifications actives' : 'Lecture seule'}</span>
       </header>
 
-      {!supported && (
-        <div className="card warn">
-          Ce navigateur ne gère pas WebHID. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> sur ton PC.
-        </div>
-      )}
-
-      <div className="actions">
-        <button onClick={connect} disabled={!supported || busy}>
-          {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
+      <nav className="tabs">
+        <button className={tab === 'config' ? 'on' : ''} onClick={() => setTab('config')}>
+          Configuration
         </button>
-        <button className="secondary" onClick={() => readFusion(new MockFeinmannDongle(), true)} disabled={busy}>
-          Mode démo
+        <button className={tab === 'tester' ? 'on' : ''} onClick={() => setTab('tester')}>
+          Testeur de souris
         </button>
-        {fusion && (
-          <button className={editing ? 'danger' : 'secondary'} onClick={toggleEditing} disabled={busy}>
-            {editing ? 'Terminer les modifications' : 'Modifier les réglages'}
-          </button>
-        )}
-        {fusion && (
-          <button className="secondary" onClick={saveBackup} disabled={busy}>
-            Sauvegarder les réglages
-          </button>
-        )}
-        {(view || log.length > 0) && (
-          <button className="secondary" onClick={exportDiagnostic}>
-            Exporter le diagnostic
-          </button>
-        )}
-      </div>
+      </nav>
 
-      {busy && <p className="muted small">La souris répond par radio : la lecture complète prend quelques secondes.</p>}
-      {error && <div className="card error">{error}</div>}
-
-      {view && (
+      {tab === 'config' && (
         <>
-          {view.demo && <div className="card warn">Mode démo : données simulées, aucune souris n'est lue.</div>}
-          {view.warnings.length > 0 && (
-            <div className="card warn">
-              {view.warnings.map((w) => (
-                <div key={w}>{w}</div>
-              ))}
-            </div>
+        {!supported && (
+          <div className="card warn">
+            Ce navigateur ne gère pas WebHID. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b> sur ton PC.
+          </div>
+        )}
+
+        <div className="actions">
+          <button onClick={connect} disabled={!supported || busy}>
+            {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
+          </button>
+          <button className="secondary" onClick={() => readFusion(new MockFeinmannDongle(), true)} disabled={busy}>
+            Mode démo
+          </button>
+          {fusion && (
+            <button className={editing ? 'danger' : 'secondary'} onClick={toggleEditing} disabled={busy}>
+              {editing ? 'Terminer les modifications' : 'Modifier les réglages'}
+            </button>
           )}
+          {fusion && (
+            <button className="secondary" onClick={saveBackup} disabled={busy}>
+              Sauvegarder les réglages
+            </button>
+          )}
+          {(view || log.length > 0) && (
+            <button className="secondary" onClick={exportDiagnostic}>
+              Exporter le diagnostic
+            </button>
+          )}
+        </div>
 
-          {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
+        {busy && <p className="muted small">La souris répond par radio : la lecture complète prend quelques secondes.</p>}
+        {error && <div className="card error">{error}</div>}
 
-          <section className="grid">
-            <div className="card">
-              <h2>Appareil</h2>
-              <Rows rows={view.identity} />
-            </div>
+        {view && (
+          <>
+            {view.demo && <div className="card warn">Mode démo : données simulées, aucune souris n'est lue.</div>}
+            {view.warnings.length > 0 && (
+              <div className="card warn">
+                {view.warnings.map((w) => (
+                  <div key={w}>{w}</div>
+                ))}
+              </div>
+            )}
 
-            <div className="card">
-              <h2>Batterie</h2>
-              {view.battery ? (
-                <>
-                  <div className="big">{view.battery.level} %</div>
-                  <div className="bar">
-                    <div style={{ width: `${Math.min(100, view.battery.level)}%` }} />
+            {editing && fusion && <FusionEditor mouse={fusion.mouse} snap={fusion.snap} onChange={onFusionChange} />}
+
+            <section className="grid">
+              <div className="card">
+                <h2>Appareil</h2>
+                <Rows rows={view.identity} />
+              </div>
+
+              <div className="card">
+                <h2>Batterie</h2>
+                {view.battery ? (
+                  <>
+                    <div className="big">{view.battery.level} %</div>
+                    <div className="bar">
+                      <div style={{ width: `${Math.min(100, view.battery.level)}%` }} />
+                    </div>
+                    <p className="muted">
+                      {view.battery.voltageMv ? `${(view.battery.voltageMv / 1000).toFixed(2)} V · ` : ''}
+                      {view.battery.charging ? 'en charge' : 'sur batterie'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="muted">Non lue</p>
+                )}
+              </div>
+
+              <div className="card">
+                <h2>Capteur</h2>
+                <Rows rows={view.sensor} />
+              </div>
+
+              <div className="card">
+                <h2>Boutons, énergie et LED</h2>
+                <Rows rows={view.power} />
+              </div>
+            </section>
+
+            <section className="card">
+              <h2>
+                Paliers DPI{' '}
+                <span className="muted small">
+                  ({view.dpi.count} actifs{view.dpi.active !== null ? `, palier courant n° ${view.dpi.active + 1}` : ''})
+                </span>
+              </h2>
+              <div className="dpis">
+                {view.dpi.stages.map((d, i) => (
+                  <div key={i} className={`dpi ${i === view.dpi.active ? 'current' : ''}`}>
+                    <span className="dot" style={{ background: d.color ?? 'transparent' }} />
+                    <span className="value">{d.x === d.y ? d.x : `${d.x} × ${d.y}`}</span>
+                    <span className="muted small">n° {i + 1}</span>
                   </div>
-                  <p className="muted">
-                    {view.battery.voltageMv ? `${(view.battery.voltageMv / 1000).toFixed(2)} V · ` : ''}
-                    {view.battery.charging ? 'en charge' : 'sur batterie'}
-                  </p>
-                </>
-              ) : (
-                <p className="muted">Non lue</p>
-              )}
-            </div>
+                ))}
+              </div>
+            </section>
 
-            <div className="card">
-              <h2>Capteur</h2>
-              <Rows rows={view.sensor} />
-            </div>
+            <section className="card">
+              <h2>Affectation des boutons</h2>
+              <table>
+                <tbody>
+                  {view.buttons.map((b) => (
+                    <tr key={b.label}>
+                      <td className="muted">{b.label}</td>
+                      <td>{b.binding}</td>
+                      <td className="mono muted">{b.raw}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        )}
 
-            <div className="card">
-              <h2>Boutons, énergie et LED</h2>
-              <Rows rows={view.power} />
-            </div>
-          </section>
-
-          <section className="card">
-            <h2>
-              Paliers DPI{' '}
-              <span className="muted small">
-                ({view.dpi.count} actifs{view.dpi.active !== null ? `, palier courant n° ${view.dpi.active + 1}` : ''})
-              </span>
-            </h2>
-            <div className="dpis">
-              {view.dpi.stages.map((d, i) => (
-                <div key={i} className={`dpi ${i === view.dpi.active ? 'current' : ''}`}>
-                  <span className="dot" style={{ background: d.color ?? 'transparent' }} />
-                  <span className="value">{d.x === d.y ? d.x : `${d.x} × ${d.y}`}</span>
-                  <span className="muted small">n° {i + 1}</span>
+        <section className="card">
+          <h2 className="clickable" onClick={() => setShowLog(!showLog)}>
+            Journal HID {showLog ? '▾' : '▸'} <span className="muted small">({log.length} lignes)</span>
+          </h2>
+          {showLog && (
+            <pre className="log">
+              {log.map((l, i) => (
+                <div key={i} className={l.dir}>
+                  {l.dir === 'out' ? '→ ' : l.dir === 'in' ? '← ' : '· '}
+                  {l.msg}
                 </div>
               ))}
-            </div>
-          </section>
-
-          <section className="card">
-            <h2>Affectation des boutons</h2>
-            <table>
-              <tbody>
-                {view.buttons.map((b) => (
-                  <tr key={b.label}>
-                    <td className="muted">{b.label}</td>
-                    <td>{b.binding}</td>
-                    <td className="mono muted">{b.raw}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+            </pre>
+          )}
+        </section>
         </>
       )}
 
-      <section className="card">
-        <h2 className="clickable" onClick={() => setShowLog(!showLog)}>
-          Journal HID {showLog ? '▾' : '▸'} <span className="muted small">({log.length} lignes)</span>
-        </h2>
-        {showLog && (
-          <pre className="log">
-            {log.map((l, i) => (
-              <div key={i} className={l.dir}>
-                {l.dir === 'out' ? '→ ' : l.dir === 'in' ? '← ' : '· '}
-                {l.msg}
-              </div>
-            ))}
-          </pre>
-        )}
-      </section>
+      {tab === 'tester' && <MouseTester />}
 
       <footer className="muted small">
         Projet personnel, non affilié à Pulsar Gaming Gears. Protocole Fusion repris de{' '}

@@ -1,9 +1,9 @@
 import type { FeinmannF01, FusionSnapshot } from './device'
-import { LIMITS, POLLING_TO_BYTE } from './protocol'
+import { LED_EFFECTS, LIMITS, POLLING_TO_BYTE } from './protocol'
 
 // Sauvegarde des réglages d'un profil dans un fichier JSON, et restauration
-// avec aperçu des différences. Seuls les réglages que l'appli sait écrire sont
-// restaurés ; LED, couleurs et boutons sont gardés dans le fichier pour plus tard.
+// avec aperçu des différences. Les boutons sont gardés dans le fichier mais pas
+// encore restaurés.
 
 export const BACKUP_FORMAT = 'pulsar-vak/f01-profil'
 export const BACKUP_VERSION = 1
@@ -28,7 +28,7 @@ export interface Backup {
   device: string
   profile: number
   settings: BackupSettings
-  /** Informations non restaurées pour l'instant. */
+  /** LED et couleurs (restaurées) ; boutons (pas encore restaurés). */
   extra?: {
     colors: (string | null)[]
     led: FusionSnapshot['led']
@@ -127,7 +127,36 @@ export function parseBackup(text: string): Backup {
       powerSavingSeconds: int(s.powerSavingSeconds, 'Veille', LIMITS.powerSaving.min, LIMITS.powerSaving.max),
       lowPowerThreshold: int(s.lowPowerThreshold, 'Mode économie', LIMITS.lowPower.min, LIMITS.lowPower.max),
     },
-    extra: data.extra as Backup['extra'],
+    extra: parseExtra(data.extra),
+  }
+}
+
+const EFFECT_BY_NAME: Record<string, number> = Object.fromEntries(Object.entries(LED_EFFECTS).map(([k, v]) => [v, Number(k)]))
+
+function parseExtra(extra: unknown): Backup['extra'] {
+  if (extra === undefined) return undefined
+  if (!isObj(extra)) throw new BackupError('Section « extra » invalide')
+  const colors = Array.isArray(extra.colors) ? extra.colors : []
+  colors.forEach((c, i) => {
+    if (c !== null && (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c)))
+      throw new BackupError(`Couleur du palier ${i + 1} invalide : ${JSON.stringify(c)}`)
+  })
+  let led: FusionSnapshot['led'] | undefined
+  if (isObj(extra.led)) {
+    const l = extra.led
+    // Les sauvegardes v0.4 n'ont que le nom de l'effet.
+    const effectCode = typeof l.effectCode === 'number' ? l.effectCode : EFFECT_BY_NAME[String(l.effect)]
+    led = {
+      effect: String(l.effect ?? ''),
+      effectCode: int(effectCode, 'Effet LED', 0, 2),
+      brightness: int(l.brightness, 'Luminosité LED', LIMITS.brightness.min, LIMITS.brightness.max),
+      breatheSpeed: int(l.breatheSpeed, 'Vitesse de respiration', LIMITS.breatheSpeed.min, LIMITS.breatheSpeed.max),
+    }
+  }
+  return {
+    colors: colors as (string | null)[],
+    led: led as FusionSnapshot['led'],
+    buttons: (Array.isArray(extra.buttons) ? extra.buttons : []) as NonNullable<Backup['extra']>['buttons'],
   }
 }
 
@@ -198,6 +227,43 @@ export function diffBackup(cur: FusionSnapshot, b: Backup): Change[] {
       label: 'Mode économie', from: `${cur.lowPowerThreshold} %`, to: `${t.lowPowerThreshold} %`,
       apply: (m) => m.setLowPowerThreshold(t.lowPowerThreshold), update: (s) => ({ ...s, lowPowerThreshold: t.lowPowerThreshold }),
     })
+
+  // Couleurs : après la table DPI, pour les paliers qui existent dans la sauvegarde.
+  const colors = b.extra?.colors ?? []
+  t.dpi.stages.forEach((_, i) => {
+    const want = colors[i]?.toLowerCase()
+    const have = cur.dpi.stages[i]?.color ?? null
+    if (want && want !== have)
+      changes.push({
+        label: `Couleur du palier ${i + 1}`, from: have ?? '—', to: want,
+        apply: (m, p) => m.setStageColor(i + 1, want, p),
+        update: (s) => ({
+          ...s,
+          dpi: { ...s.dpi, stages: s.dpi.stages.map((st, j) => (j === i ? { ...st, color: want } : st)) },
+        }),
+      })
+  })
+
+  const led = b.extra?.led
+  if (led) {
+    if (cur.led.brightness !== led.brightness)
+      changes.push({
+        label: 'Luminosité LED', from: String(cur.led.brightness), to: String(led.brightness),
+        apply: (m, p) => m.setBrightness(led.brightness, p),
+        update: (s) => ({ ...s, led: { ...s.led, brightness: led.brightness } }),
+      })
+    if (cur.led.effectCode !== led.effectCode || cur.led.breatheSpeed !== led.breatheSpeed)
+      changes.push({
+        label: 'Effet LED',
+        from: `${cur.led.effect}, vitesse ${cur.led.breatheSpeed}`,
+        to: `${LED_EFFECTS[led.effectCode]}, vitesse ${led.breatheSpeed}`,
+        apply: (m, p) => m.setLed({ effectCode: led.effectCode, breatheSpeed: led.breatheSpeed }, p),
+        update: (s) => ({
+          ...s,
+          led: { ...s.led, effectCode: led.effectCode, effect: LED_EFFECTS[led.effectCode], breatheSpeed: led.breatheSpeed },
+        }),
+      })
+  }
   return changes
 }
 

@@ -112,3 +112,30 @@ function toBackupFixture() {
     },
   }
 }
+
+describe('restauration LED et couleurs', () => {
+  it('restaure couleurs, luminosité et effet', async () => {
+    const src = realF01()
+    Object.assign(src.state, { colors: [[10, 10, 220], [0, 0, 220], [10, 200, 10], [200, 200, 0], [200, 96, 0], [200, 80, 128]], brightness: 255, effect: 0, speedRaw: 0 })
+    const saved = toBackup(await writableMouse(src).m.readAll(), 'test')
+    const { m } = writableMouse(realF01())
+    const cur = await m.readAll()
+    const changes = diffBackup(cur, parseBackup(JSON.stringify(saved)))
+    expect(changes.map((c) => c.label)).toEqual([
+      'Couleur du palier 1', 'Couleur du palier 2', 'Couleur du palier 3', 'Couleur du palier 4',
+      'Couleur du palier 5', 'Couleur du palier 6', 'Luminosité LED', 'Effet LED',
+    ])
+    for (const c of changes) await c.apply(m, 1)
+    expect(diffBackup(await m.readAll(), saved)).toEqual([])
+  })
+
+  it('accepte les sauvegardes v0.4 (effet LED par son nom)', () => {
+    const b = { ...toBackupFixture(), extra: { colors: ['#0a0adc'], led: { effect: 'Respiration', breatheSpeed: 100, brightness: 255 }, buttons: [] } }
+    expect(parseBackup(JSON.stringify(b)).extra?.led.effectCode).toBe(2)
+  })
+
+  it('refuse une couleur mal formée', () => {
+    const b = { ...toBackupFixture(), extra: { colors: ['bleu'], buttons: [] } }
+    expect(() => parseBackup(JSON.stringify(b))).toThrow('Couleur du palier 1')
+  })
+})

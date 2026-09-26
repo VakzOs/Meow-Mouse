@@ -78,7 +78,7 @@ describe('FeinmannF01 (dongle simulé)', () => {
     expect(s.dpi.active).toBe(2)
     expect(s.dpi.stages.map((d) => d.x)).toEqual([400, 800, 1600, 3200, 6400, 12800])
     expect(s.dpi.stages[0].color).toBe('#ff0000')
-    expect(s.led).toEqual({ effect: 'Fixe', brightness: 128, breatheSpeed: 50 })
+    expect(s.led).toEqual({ effect: 'Fixe', effectCode: 1, brightness: 128, breatheSpeed: 50 })
     expect(s.buttons.map((b) => b.binding)).toEqual([
       'Clic gauche', 'Clic droit', 'Clic molette', 'Suivant', 'Précédent', 'DPI en boucle',
     ])
@@ -257,5 +257,41 @@ describe('trames d’écriture acceptées par la vraie F01', () => {
     expect(hex(dev.writes[0], 48)).toBe(
       '00 05 04 21 00 00 01 03 06 01 90 01 90 01 02 20 03 20 03 03 b0 04 b0 04 04 80 0c 80 0c 05 00 19 00 19 06 00 32 00 32 00 00 00 00 00 00 00 00 00',
     )
+  })
+})
+
+describe('écritures LED et couleurs', () => {
+  function writable() {
+    const { m, dev } = fastMouse()
+    m.writeSettleMs = 0
+    m.verifyDelayMs = 0
+    m.writesEnabled = true
+    return { m, dev }
+  }
+
+  it('couleur d’un palier : [palier, R, V, B]', async () => {
+    const { m, dev } = writable()
+    expect(await m.setStageColor(3, '#0AC80A', 1)).toBe('#0ac80a')
+    expect(Array.from(dev.writes[0].subarray(1, 11))).toEqual([5, 5, 5, 0, 0, 1, 3, 0x0a, 0xc8, 0x0a])
+    await expect(m.setStageColor(3, 'vert', 1)).rejects.toThrow(RangeError)
+    await expect(m.setStageColor(7, '#000000', 1)).rejects.toThrow(RangeError)
+  })
+
+  it('luminosité : [0x01, valeur]', async () => {
+    const { m, dev } = writable()
+    expect(await m.setBrightness(64, 1)).toBe(64)
+    expect(Array.from(dev.writes[0].subarray(1, 9))).toEqual([3, 3, 3, 0, 0, 1, 1, 64])
+    await expect(m.setBrightness(256, 1)).rejects.toThrow(RangeError)
+  })
+
+  it('effet et vitesse : lecture-modification-écriture, vitesse inversée', async () => {
+    const { m, dev } = writable()
+    // état simulé : fixe, vitesse brute 50
+    expect(await m.setLed({ effectCode: 2 }, 1)).toEqual({ effectCode: 2, breatheSpeed: 50 })
+    expect(Array.from(dev.writes[0].subarray(7, 12))).toEqual([1, 2, 0, 0, 50])
+    expect(await m.setLed({ breatheSpeed: 80 }, 1)).toEqual({ effectCode: 2, breatheSpeed: 80 })
+    expect(dev.state.speedRaw).toBe(20)
+    expect(dev.state.effect).toBe(2)
+    await expect(m.setLed({ effectCode: 3 }, 1)).rejects.toThrow(RangeError)
   })
 })

@@ -110,6 +110,8 @@ export const LIMITS = {
   lod: { min: 0.7, max: 2.0, step: 0.1 },
   powerSaving: { min: 30, max: 900 },
   lowPower: { min: 0, max: 100 },
+  brightness: { min: 0, max: 255 },
+  breatheSpeed: { min: 0, max: 100 },
 } as const
 
 export const LED_EFFECTS: Record<number, string> = { 0: 'Éteint', 1: 'Fixe', 2: 'Respiration' }
