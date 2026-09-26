@@ -56,6 +56,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "shortcutName": "Pulsar-Vak"
-    }
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ]
   }
 }
