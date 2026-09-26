@@ -163,8 +163,9 @@ export default function Scripts({ profile, nameOf }: { profile: number; nameOf: 
         <b>Compatible Logitech</b> : OnEvent (PROFILE_ACTIVATED / DEACTIVATED, MOUSE_BUTTON_PRESSED / RELEASED), PressKey, ReleaseKey,
         PressAndReleaseKey, PressMouseButton, ReleaseMouseButton, PressAndReleaseMouseButton, IsMouseButtonPressed, MoveMouseRelative,
         MoveMouseTo, MoveMouseWheel, GetMousePosition, IsModifierPressed, IsKeyLockOn, Sleep, GetRunningTime, GetDate, OutputLogMessage,
-        ClearLog, EnablePrimaryMouseButtonEvents, SetMouseDPITableIndex (palier de la souris). Non gérés : macros G HUB (PlayMacro…),
-        vitesse du pointeur. Le clic gauche n'arrive au script qu'après EnablePrimaryMouseButtonEvents(true).
+        ClearLog, EnablePrimaryMouseButtonEvents, SetMouseDPITableIndex (palier de la souris), SetMouseSpeed / GetMouseSpeed (vitesse du
+        pointeur Windows, rétablie à l'arrêt du script), PlayMacro / PressMacro / ReleaseMacro / AbortMacro avec le nom d'une macro de la
+        page Macros. Comme chez Logitech, le clic gauche n'arrive au script qu'après EnablePrimaryMouseButtonEvents(true).
         <br />
         Attention : certains anti-triches (Vanguard, FACEIT…) peuvent refuser ou sanctionner les entrées simulées.
       </section>

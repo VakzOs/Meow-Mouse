@@ -10,8 +10,9 @@
 //   k d|u <scancode> <ext>     touche          m d|u <bouton>   bouton
 //   mm <dx> <dy>               relatif         ma <x> <y> <virt> absolu 0..65535
 //   mw <crans>                 molette
+//   sp <1..20>                 vitesse du pointeur    sr   rétablit la vitesse d'origine
 //   b <boutons séparés par des virgules ou ->  boutons dont le clic d'origine est bloqué
-//   q <id> pos|vpos|key|lock <vk>              question
+//   q <id> pos|vpos|key|lock|speed <vk>        question
 using System;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
@@ -38,6 +39,24 @@ public static class PvInput
     [DllImport("user32.dll")] static extern short GetKeyState(int vk);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint winIni);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] static extern bool SystemParametersInfoSet(uint action, uint param, IntPtr value, uint winIni);
+
+    const uint SPI_GETMOUSESPEED = 0x70, SPI_SETMOUSESPEED = 0x71, SPIF_SENDCHANGE = 0x2;
+    static int originalSpeed = -1; // vitesse avant le premier SetMouseSpeed du script
+
+    static int GetSpeed()
+    {
+        int v = 0;
+        SystemParametersInfo(SPI_GETMOUSESPEED, 0, ref v, 0);
+        return v;
+    }
+
+    // Sans SPIF_UPDATEINIFILE : rien n'est enregistré dans le profil Windows.
+    static void SetSpeed(int v)
+    {
+        SystemParametersInfoSet(SPI_SETMOUSESPEED, 0, (IntPtr)v, SPIF_SENDCHANGE);
+    }
 
     static HookProc hookProc; // gardé en vie (sinon le ramasse-miettes le libère)
     static volatile int blockMask; // 2=R 4=M 8=X1 16=X2 (le clic gauche n'est jamais bloqué)
@@ -129,6 +148,16 @@ public static class PvInput
             case "mm": Send(Mouse(0x1, int.Parse(p[1]), int.Parse(p[2]), 0)); break;
             case "ma": Send(Mouse(0x1 | 0x8000 | (p[3] == "1" ? 0x4000u : 0u), int.Parse(p[1]), int.Parse(p[2]), 0)); break;
             case "mw": Send(Mouse(0x800, 0, 0, (uint)(int.Parse(p[1]) * 120))); break;
+            case "sp":
+            {
+                if (originalSpeed < 0) originalSpeed = GetSpeed();
+                SetSpeed(Math.Max(1, Math.Min(20, int.Parse(p[1]))));
+                break;
+            }
+            case "sr":
+                if (originalSpeed > 0) SetSpeed(originalSpeed);
+                originalSpeed = -1;
+                break;
             case "b":
             {
                 int mask = 0;
@@ -150,6 +179,7 @@ public static class PvInput
                 }
                 else if (what == "key") a = (GetAsyncKeyState(int.Parse(p[3])) & 0x8000) != 0 ? 1 : 0;
                 else if (what == "lock") a = (GetKeyState(int.Parse(p[3])) & 1) != 0 ? 1 : 0;
+                else if (what == "speed") a = GetSpeed();
                 output.Add("r " + id + " " + a + " " + b);
                 break;
             }
@@ -182,5 +212,7 @@ public static class PvInput
         {
             try { Handle(line); } catch (Exception e) { output.Add("err " + e.Message.Replace('\n', ' ')); }
         }
+        // Application fermée : rétablir la vitesse du pointeur.
+        if (originalSpeed > 0) SetSpeed(originalSpeed);
     }
 }

@@ -1,3 +1,5 @@
+import type { MacroEvent } from './fusion/macro'
+
 // Fonctions de l'application de bureau (Electron, electron/preload.cjs).
 // Absentes dans le navigateur : `desktop` vaut alors undefined.
 
@@ -45,6 +47,8 @@ export interface ScriptsApi {
   save(profile: number, cfg: ScriptConfig): Promise<ScriptConfig>
   restart(): Promise<void>
   clear(): Promise<void>
+  /** Macros de la souris, jouables par PlayMacro("nom"). */
+  setMacros(list: { name: string; events: MacroEvent[] }[]): void
   onLog(cb: (l: ScriptLogLine) => void): () => void
   onStatus(cb: (s: ScriptStatus) => void): () => void
   onDpi(cb: (index: number) => void): () => void

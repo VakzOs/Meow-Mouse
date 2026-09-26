@@ -355,6 +355,7 @@ app.whenReady().then(() => {
   ipcMain.handle('scripts:save', (_e, p, cfg) => scripts.save(p, cfg))
   ipcMain.handle('scripts:restart', () => scripts.restart())
   ipcMain.handle('scripts:clear', () => scripts.clearLog())
+  ipcMain.on('scripts:macros', (_e, list) => scripts.setMacros(list))
 
   ipcMain.on('status', (_e, s) => {
     status = { ...status, ...s }

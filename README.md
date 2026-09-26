@@ -60,11 +60,14 @@ tels quels : `OnEvent` (PROFILE_ACTIVATED / DEACTIVATED,
 MOUSE_BUTTON_PRESSED / RELEASED, même numérotation des boutons), touches par
 nom ou scancode, clics, déplacements, molette, `Sleep`,
 `IsMouseButtonPressed`, `IsModifierPressed`, `OutputLogMessage`,
-`SetMouseDPITableIndex` (palier de la souris)… Option pour bloquer le clic
+`SetMouseDPITableIndex` (palier de la souris), `SetMouseSpeed` /
+`GetMouseSpeed` (vitesse du pointeur Windows, rétablie à l'arrêt du
+script), `PlayMacro` / `PressMacro` / `ReleaseMacro` / `AbortMacro` (jouent
+les macros de la souris par leur nom)… Option pour bloquer le clic
 d'origine d'un bouton (équivalent de « désaffecter » dans G HUB). Moteur :
 fengari (Lua 5.3 + compléments 5.1) dans un fil séparé ; entrées simulées et
 lecture des boutons par un petit assistant C# compilé par PowerShell (aucune
-installation). Non gérés : macros G HUB (`PlayMacro`), vitesse du pointeur.
+installation).
 
 **Mises à jour** (application) : l'installateur retient le dossier du dépôt
 et le commit de sa construction (`electron/build-info.json`). Menu de la zone

@@ -3,6 +3,7 @@ import { MACRO_LIMITS, MACRO_MODES, encodeMacro, type MacroEvent, type MacroMode
 import { BUTTONS, CODE_TO_HID, LOCKED_BUTTON, buttonTitle, describe, hidKeyName, isMacroType, setMacroNames, type Binding } from '../fusion/protocol'
 import { CloseIcon, Segmented, Select } from './common'
 import type { SectionProps } from './sections'
+import { desktop } from '../desktop'
 
 interface MacroInfo {
   id: number
@@ -54,6 +55,11 @@ export default function Macros({ mouse, snap, ro, busy, apply }: SectionProps) {
   useEffect(() => {
     load()
   }, [load])
+
+  // Scripts Lua : PlayMacro("nom") joue ces macros.
+  useEffect(() => {
+    if (list) desktop?.scripts.setMacros(list.map((m) => ({ name: m.name, events: m.events })))
+  }, [list])
 
   const newMacro = () => {
     const used = new Set(list?.map((m) => m.id))
