@@ -19,7 +19,39 @@ export interface OpenWindow {
   title: string
 }
 
+export type ScriptButton = 'R' | 'M' | 'X1' | 'X2'
+
+export interface ScriptConfig {
+  enabled: boolean
+  /** Boutons dont le clic d'origine est bloqué (le script les reçoit quand même). */
+  block: ScriptButton[]
+  code: string
+}
+
+export interface ScriptStatus {
+  profile: number
+  running: boolean
+  error: string | null
+}
+
+export interface ScriptLogLine {
+  t: number
+  kind: 'out' | 'info' | 'warn' | 'error' | 'clear'
+  text: string
+}
+
+export interface ScriptsApi {
+  get(): Promise<{ profiles: Record<number, ScriptConfig>; status: ScriptStatus; log: ScriptLogLine[]; windows: boolean }>
+  save(profile: number, cfg: ScriptConfig): Promise<ScriptConfig>
+  restart(): Promise<void>
+  clear(): Promise<void>
+  onLog(cb: (l: ScriptLogLine) => void): () => void
+  onStatus(cb: (s: ScriptStatus) => void): () => void
+  onDpi(cb: (index: number) => void): () => void
+}
+
 export interface DesktopApi {
+  scripts: ScriptsApi
   getConfig(): Promise<AutoConfig>
   setConfig(c: AutoConfig): Promise<AutoConfig>
   listWindows(): Promise<OpenWindow[]>

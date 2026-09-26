@@ -7,7 +7,7 @@ dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous
 
 ## État
 
-**v0.9 — application Windows, profils par jeu, macros, profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
+**v0.10 — scripts Lua compatibles Logitech, alertes batterie, application Windows, profils par jeu, macros, profils, réglages, sauvegardes, LED, boutons et testeur (protocole Fusion).** Lit le profil
 actif, la batterie, le polling, le LOD, le debounce, Motion Sync, les paliers
 DPI et leurs couleurs, la LED et les boutons. Le bouton **Modifier les
 réglages** permet de changer le polling, les paliers DPI (valeurs, nombre,
@@ -53,6 +53,22 @@ retour au profil « hors jeu » (ou rien). Le bureau Windows et l'appli
 elle-même ne changent rien. Le programme au premier plan est lu par un petit
 script PowerShell (aucun pilote, aucun module natif).
 
+**Scripts Lua compatibles Logitech** (application seulement, section
+« Scripts Lua ») : un script par profil de la souris, lancé quand ce profil
+devient actif, comme les profils G HUB. Les scripts LGS / G HUB fonctionnent
+tels quels : `OnEvent` (PROFILE_ACTIVATED / DEACTIVATED,
+MOUSE_BUTTON_PRESSED / RELEASED, même numérotation des boutons), touches par
+nom ou scancode, clics, déplacements, molette, `Sleep`,
+`IsMouseButtonPressed`, `IsModifierPressed`, `OutputLogMessage`,
+`SetMouseDPITableIndex` (palier de la souris)… Option pour bloquer le clic
+d'origine d'un bouton (équivalent de « désaffecter » dans G HUB). Moteur :
+fengari (Lua 5.3 + compléments 5.1) dans un fil séparé ; entrées simulées et
+lecture des boutons par un petit assistant C# compilé par PowerShell (aucune
+installation). Non gérés : macros G HUB (`PlayMacro`), vitesse du pointeur.
+
+**Alertes batterie** (application) : notification Windows quand la batterie
+passe sous 20 %, puis sous 10 % (réarmée par la charge).
+
 **Interface** : barre latérale (souris, batterie, sections), onglets des 6
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
@@ -91,7 +107,7 @@ logiciel à la fois doit lui parler.
 | 2 | Lecture seule + export de diagnostic | ✅ validé sur la vraie souris |
 | 3 | Écriture : DPI, polling, LOD, debounce, Motion Sync, veille | ✅ validé sur la vraie souris |
 | 4 | Sauvegarde/restauration JSON ✅ · LED et couleurs ✅ · testeur ✅ · boutons ✅ (validés en réel) · macros ✅ (validées en réel) | en cours |
-| 5 | Profils nommés et copie ✅ (validés en réel) · profils par jeu automatiques ✅ · moteur de scripts | en cours |
+| 5 | Profils nommés et copie ✅ · profils par jeu ✅ (validés en réel) · scripts Lua compatibles Logitech ✅ | en cours |
 | 6 | Application Windows ✅ | |
 
 ## Structure
@@ -107,6 +123,8 @@ src/ui/common.tsx          composants (sélecteurs, curseurs, fenêtres)
 src/MouseTester.tsx        testeur de boutons, molette et polling
 src/App.tsx                interface : barre latérale, profils, fenêtres
 src/ui/Games.tsx           profils par jeu (application)
+src/ui/Scripts.tsx         scripts Lua (application)
+electron/lua/              moteur Lua compatible Logitech, assistant d'entrées Windows
 src/desktop.ts             pont vers l'application de bureau
 electron/                  application Windows : fenêtre, zone de notification, WebHID, premier plan
 src/fonts/                 polices embarquées (OFL)

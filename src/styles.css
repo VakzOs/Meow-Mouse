@@ -275,3 +275,10 @@ a:hover { text-decoration: none; }
   .btn-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .btn-row .code { text-align: left; }
 }
+
+.code-editor {
+  display: block; width: 100%; min-height: 360px; resize: vertical; box-sizing: border-box;
+  padding: 14px 20px; border: none; border-top: 1px solid var(--soft); outline: none;
+  background: var(--soft); color: var(--text); font: 13px/1.55 'JetBrains Mono', monospace; tab-size: 2; font-variant-ligatures: none;
+}
+.code-editor:focus { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }

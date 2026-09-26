@@ -11,6 +11,7 @@ import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from '
 import { toHex } from './protocol/frame'
 import { desktop, profileFor, type AutoConfig } from './desktop'
 import Games from './ui/Games'
+import Scripts from './ui/Scripts'
 import Macros from './ui/Macros'
 import { CloseIcon, ICONS, Icon, Modal, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
@@ -21,7 +22,7 @@ interface LogLine {
   msg: string
 }
 
-type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'log' | 'tester'
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'scripts' | 'log' | 'tester'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, taux d’interrogation et capteur.' },
@@ -30,11 +31,14 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
+  { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: 'Scripts compatibles Logitech (G HUB / LGS), un par profil.' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
-const NAV_SHOWN = NAV.filter((n) => n.id !== 'games' || desktop)
-const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros', 'games']
+const NAV_SHOWN = NAV.filter((n) => (n.id !== 'games' && n.id !== 'scripts') || desktop)
+const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros', 'games', 'scripts']
+/** Sections qui n'écrivent pas de réglages (pas de « Lecture seule »). */
+const NO_WRITE: Section[] = ['games', 'scripts']
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
@@ -292,7 +296,8 @@ export default function App() {
     setBatteryAt(Date.now())
     let stopped = false
     const tick = async () => {
-      if (document.hidden) return
+      // L'application de bureau relit aussi fenêtre cachée (alerte batterie).
+      if (document.hidden && !desktop) return
       try {
         const battery = await fusionMouse.batteryStatus()
         if (stopped) return
@@ -344,6 +349,23 @@ export default function App() {
       names,
     })
   }, [fusion, names])
+
+  // SetMouseDPITableIndex d'un script Lua : palier actif du profil en cours.
+  useEffect(
+    () =>
+      desktop?.scripts.onDpi(async (index) => {
+        const f = fusionRef.current
+        if (!f || f.demo) return
+        try {
+          const p = f.snap.activeProfile
+          const active = await f.mouse.setActiveStage(index, p, true)
+          setFusion((x) => (x && x.mouse === f.mouse ? { ...x, snap: { ...x.snap, dpi: { ...x.snap.dpi, active } } } : x))
+        } catch (e) {
+          addLog('error', `Script : palier ${index} refusé (${e instanceof Error ? e.message : String(e)})`)
+        }
+      }),
+    [addLog],
+  )
 
   const switchRef = useRef<(p: number) => Promise<void>>(async () => {})
   useEffect(() => desktop?.onTrayProfile((p) => switchRef.current(p)), [])
@@ -492,9 +514,9 @@ export default function App() {
           <div>
             <h1>{current.label}</h1>
             <p>
-              {fusion && ro && NEEDS_MOUSE.includes(section) && section !== 'games'
+              {fusion && ro && NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section)
                 ? 'Lecture seule : rien ne sera écrit sur la souris. Active « Modifier » pour changer les réglages.'
-                : current.subtitle + (NEEDS_MOUSE.includes(section) && section !== 'games' ? ' Chaque modification est relue sur la souris.' : '')}
+                : current.subtitle + (NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section) ? ' Chaque modification est relue sur la souris.' : '')}
             </p>
           </div>
           {fusion?.demo && <span className="notice">Mode démo : données simulées, aucune souris n'est lue.</span>}
@@ -512,6 +534,7 @@ export default function App() {
             {section === 'led' && <Lighting mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'power' && <Power mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'games' && autoConfig && <Games config={autoConfig} onChange={saveAutoConfig} foreground={foreground} activeProfile={snap.activeProfile} nameOf={nameOf} />}
+            {section === 'scripts' && <Scripts profile={snap.activeProfile} nameOf={nameOf} />}
             {section === 'macros' && <Macros key={fusion.snap.activeProfile + (fusion.demo ? 'd' : 'r')} mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
           </>
         )}
