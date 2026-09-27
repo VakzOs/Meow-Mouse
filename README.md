@@ -56,6 +56,12 @@ retour au profil « hors jeu » (ou rien). Le bureau Windows et l'appli
 elle-même ne changent rien. Le programme au premier plan est lu par un petit
 script PowerShell (aucun pilote, aucun module natif).
 
+**Entrées Windows** (application) : l'assistant C# lit les boutons de la souris
+en **Raw Input** (copie des événements, hors du trajet de la souris : aucun
+retard ajouté, même à 8000 Hz). Le crochet souris global n'est installé que
+pour bloquer (bouton d'un script, molette pendant la loupe). En jeu, la
+batterie est relue toutes les 10 s.
+
 **Scripts Lua compatibles Logitech** (application seulement, section
 « Scripts Lua ») : un script par profil de la souris, lancé quand ce profil
 devient actif, comme les profils G HUB. Les scripts LGS / G HUB fonctionnent

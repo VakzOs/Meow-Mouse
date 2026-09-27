@@ -1,6 +1,11 @@
 // Assistant d'entrées Windows pour les scripts Lua de Pulsar-Vak.
 // Compilé à la volée par PowerShell (Add-Type), aucun outil à installer.
 //
+// Boutons lus en Raw Input (copie des événements, hors du trajet de la souris :
+// aucun retard ajouté, même à 8000 Hz). Le crochet souris global, lui, n'est
+// installé que s'il faut bloquer quelque chose : un bouton (script Lua) ou la
+// molette pendant la loupe SCOPE/VAK.
+//
 // Sortie (une ligne par événement) :
 //   ready                      prêt
 //   D <L|R|M|X1|X2>            bouton physique appuyé (clics simulés ignorés)
@@ -35,6 +40,26 @@ public static class PvInput
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
 
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int idHook, HookProc fn, IntPtr hMod, uint threadId);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hhk);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+    [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr hRawInput, uint command, IntPtr data, ref uint size, uint headerSize);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern ushort RegisterClassEx(ref WNDCLASSEX wc);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+
+    delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)] struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public IntPtr hwndTarget; }
+    [StructLayout(LayoutKind.Sequential)] struct RAWINPUTHEADER { public uint dwType, dwSize; public IntPtr hDevice, wParam; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASSEX
+    {
+        public uint cbSize, style; public WndProc lpfnWndProc; public int cbClsExtra, cbWndExtra;
+        public IntPtr hInstance, hIcon, hCursor, hbrBackground; public string lpszMenuName, lpszClassName; public IntPtr hIconSm;
+    }
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] static extern int GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
     [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
@@ -63,6 +88,10 @@ public static class PvInput
     }
 
     static HookProc hookProc; // gardé en vie (sinon le ramasse-miettes le libère)
+    static WndProc rawProc;   // idem
+    static IntPtr hook = IntPtr.Zero, rawWnd = IntPtr.Zero, rawBuf = IntPtr.Zero;
+    static bool rawOk; // Raw Input en place : le crochet ne sert plus qu'à bloquer
+    const uint WM_INPUT = 0xFF, WM_HOOK = 0x8010;
     static volatile int blockMask; // 2=R 4=M 8=X1 16=X2 (le clic gauche n'est jamais bloqué)
     static readonly BlockingCollection<string> output = new BlockingCollection<string>();
 
@@ -74,6 +103,7 @@ public static class PvInput
         switch (b) { case "R": return 2; case "M": return 4; case "X1": return 8; case "X2": return 16; default: return 0; }
     }
 
+    /** Crochet souris : installé seulement pour bloquer (bouton d'un script, molette de la loupe). */
     static IntPtr MouseHook(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)
@@ -100,14 +130,68 @@ public static class PvInput
                     }
                     if (b != null)
                     {
-                        PvMag.OnButton(b, down); // avant tout : ouverture de la loupe sans détour
-                        output.Add((down ? "D " : "U ") + b);
-                        if ((blockMask & Bit(b)) != 0) return (IntPtr)1;
+                        // Un bouton bloqué ici n'arrive jamais au Raw Input : c'est le crochet qui le signale
+                        // (et aussi en secours, sans Raw Input).
+                        bool blocked = (blockMask & Bit(b)) != 0;
+                        if (!rawOk || blocked) Emit(b, down);
+                        if (blocked) return (IntPtr)1;
                     }
                 }
             }
         }
         return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+
+    static void Emit(string b, bool down)
+    {
+        PvMag.OnButton(b, down); // avant tout : ouverture de la loupe sans détour
+        output.Add((down ? "D " : "U ") + b);
+    }
+
+    // Raw Input : drapeaux usButtonFlags (RI_MOUSE_*) dans l'ordre appui / relâchement.
+    static readonly string[] RAW_BUTTONS = { "L", "R", "M", "X1", "X2" };
+
+    static void OnRawInput(IntPtr hRaw)
+    {
+        uint hdr = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
+        uint size = 128;
+        if (GetRawInputData(hRaw, 0x10000003, rawBuf, ref size, hdr) == unchecked((uint)-1)) return; // RID_INPUT
+        var head = (RAWINPUTHEADER)Marshal.PtrToStructure(rawBuf, typeof(RAWINPUTHEADER));
+        if (head.dwType != 0 || head.hDevice == IntPtr.Zero) return; // pas une souris, ou clic simulé (SendInput)
+        int flags = (ushort)Marshal.ReadInt16(rawBuf, (int)hdr + 4); // RAWMOUSE.usButtonFlags
+        for (int i = 0; i < RAW_BUTTONS.Length; i++)
+        {
+            if ((flags & (1 << (2 * i))) != 0) Emit(RAW_BUTTONS[i], true);
+            if ((flags & (1 << (2 * i + 1))) != 0) Emit(RAW_BUTTONS[i], false);
+        }
+    }
+
+    static IntPtr RawWndProc(IntPtr h, uint m, IntPtr w, IntPtr l)
+    {
+        if (m == WM_INPUT) OnRawInput(l);
+        else if (m == WM_HOOK) SetHook(w != IntPtr.Zero);
+        return DefWindowProc(h, m, w, l);
+    }
+
+    static void SetHook(bool on)
+    {
+        if (on && hook == IntPtr.Zero)
+        {
+            hook = SetWindowsHookEx(14, hookProc, GetModuleHandle(null), 0);
+            if (hook == IntPtr.Zero) output.Add("err hook " + Marshal.GetLastWin32Error());
+        }
+        else if (!on && hook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(hook);
+            hook = IntPtr.Zero;
+        }
+    }
+
+    /** Crochet seulement s'il faut bloquer : bouton d'un script, ou molette pendant la loupe. */
+    public static void RefreshHook()
+    {
+        bool need = !rawOk || blockMask != 0 || PvMag.WantsWheel;
+        if (rawWnd != IntPtr.Zero) PostMessage(rawWnd, WM_HOOK, (IntPtr)(need ? 1 : 0), IntPtr.Zero);
     }
 
     static void Send(INPUT i)
@@ -170,6 +254,7 @@ public static class PvInput
                 int mask = 0;
                 if (p.Length > 1) foreach (var b in p[1].Split(',')) mask |= Bit(b);
                 blockMask = mask;
+                RefreshHook();
                 break;
             }
             case "zc": case "za": case "zs": case "zr":
@@ -205,14 +290,26 @@ public static class PvInput
         var hookThread = new Thread(() =>
         {
             hookProc = MouseHook;
-            if (SetWindowsHookEx(14, hookProc, GetModuleHandle(null), 0) == IntPtr.Zero)
-            {
-                output.Add("err hook " + Marshal.GetLastWin32Error());
-                return;
-            }
+            rawProc = RawWndProc;
+            rawBuf = Marshal.AllocHGlobal(128);
+            IntPtr inst = GetModuleHandle(null);
+            var wc = new WNDCLASSEX { lpfnWndProc = rawProc, hInstance = inst, lpszClassName = "PvRawInput" };
+            wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
+            RegisterClassEx(ref wc);
+            // Fenêtre invisible « message seulement » (parent HWND_MESSAGE) qui reçoit le Raw Input.
+            rawWnd = CreateWindowEx(0, "PvRawInput", "PvRawInput", 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, inst, IntPtr.Zero);
+            var dev = new[] { new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2, dwFlags = 0x100, hwndTarget = rawWnd } }; // souris, RIDEV_INPUTSINK
+            rawOk = rawWnd != IntPtr.Zero && RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
+            if (!rawOk) output.Add("err rawinput " + Marshal.GetLastWin32Error() + " : crochet souris utilisé à la place");
+            SetHook(!rawOk);
+            if (!rawOk && hook == IntPtr.Zero) return;
             output.Add("ready");
             MSG m;
-            while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }
+            while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
+            {
+                TranslateMessage(ref m);
+                DispatchMessage(ref m);
+            }
         });
         hookThread.IsBackground = true;
         hookThread.Start();
@@ -307,6 +404,7 @@ public static class PvMag
                 trigger = p[4];
                 toggleMode = p[5] == "toggle";
                 wheel = p.Length < 7 || p[6] == "1";
+                PvInput.RefreshHook();
                 Start();
                 if (ready) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
                 break;
@@ -335,6 +433,9 @@ public static class PvMag
         else Show(down);
     }
 
+    /** Loupe ouverte avec la molette active : le crochet doit intercepter la molette. */
+    public static bool WantsWheel { get { return shown && wheel && ready; } }
+
     /** Cran de molette pendant la loupe : grossissement suivant ou précédent. true = consommé. */
     public static bool OnWheel(int delta)
     {
@@ -358,6 +459,7 @@ public static class PvMag
         if (on) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
         shown = on;
         PostMessage(host, WM_SHOW, (IntPtr)(on ? 1 : 0), IntPtr.Zero);
+        PvInput.RefreshHook(); // molette interceptée seulement loupe ouverte
         if (output != null) output.Add(on ? "Z 1" : "Z 0");
     }
 
