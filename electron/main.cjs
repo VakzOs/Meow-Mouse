@@ -58,10 +58,10 @@ function writeConfig(c) {
   return clean
 }
 
-// ── Raccourcis globaux des profils : Ctrl + Alt + Maj + 1 à 6 ──
-// Pas Ctrl + Alt seul : sur un clavier AZERTY c'est AltGr, qui tape # { [ | …
+// ── Raccourcis globaux des profils : Ctrl + Alt + 1 à 6 ──
+// Clavier QWERTY US : Ctrl + Alt ne tape aucun caractère (sur AZERTY ce serait AltGr : # { [ |).
 
-const hotkey = (p) => `CommandOrControl+Alt+Shift+${p}`
+const hotkey = (p) => `CommandOrControl+Alt+${p}`
 let hotkeysFailed = []
 
 function applyHotkeys(cfg = readConfig()) {
@@ -361,7 +361,7 @@ function updateTray() {
         click: (item) => setAutoStart(item.checked),
       },
       {
-        label: 'Raccourcis des profils (Ctrl+Alt+Maj+1 à 6)',
+        label: 'Raccourcis des profils (Ctrl+Alt+1 à 6)',
         type: 'checkbox',
         checked: cfg.hotkeys,
         click: (item) => {
