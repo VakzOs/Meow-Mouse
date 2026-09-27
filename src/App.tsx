@@ -1025,6 +1025,8 @@ function RestoreModal({ snap, nameOf, onClose, onApply, onApplyAll }: {
   const [file, setFile] = useState<AnyBackup | null>(null)
   const [pick, setPick] = useState<'all' | number>('all')
   const [error, setError] = useState<string | null>(null)
+  const [fileLabel, setFileLabel] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const backup = file?.kind === 'one' ? file.backup : file?.kind === 'all' && pick !== 'all' ? file.full.profiles.find((p) => p.profile === pick) ?? null : null
   const all = file?.kind === 'all' && pick === 'all' ? file.full : null
   const changes = backup ? diffBackup(snap, backup) : []
@@ -1033,6 +1035,7 @@ function RestoreModal({ snap, nameOf, onClose, onApply, onApplyAll }: {
     setPick('all')
     setError(null)
     if (!f) return
+    setFileLabel(f.name)
     try {
       setFile(parseAnyBackup(await f.text()))
     } catch (e) {
@@ -1060,7 +1063,13 @@ function RestoreModal({ snap, nameOf, onClose, onApply, onApplyAll }: {
       }
     >
       <p>Choisis un fichier créé par « Sauvegarder » (un profil ou les 6). Seul ce qui diffère de la souris sera écrit, puis vérifié.</p>
-      <input type="file" accept=".json,application/json" onChange={(e) => load(e.target.files?.[0])} />
+      <div className="inline">
+        <input ref={input} type="file" accept=".json,application/json" hidden onChange={(e) => { load(e.target.files?.[0]); e.target.value = '' }} />
+        <button className="btn" onClick={() => input.current?.click()}>
+          Choisir un fichier
+        </button>
+        <span className="small muted file-name">{fileLabel || 'aucun fichier choisi'}</span>
+      </div>
       {error && <p style={{ color: 'var(--bad)' }}>{error}</p>}
       {file?.kind === 'all' && (
         <>

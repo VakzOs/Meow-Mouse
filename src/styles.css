@@ -397,3 +397,4 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .dpi-meter.active { background: var(--card2); cursor: none; }
 .dpi-meter p { margin: 0; }
 .dpi-meter .big { font-size: 28px; font-weight: 700; }
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
