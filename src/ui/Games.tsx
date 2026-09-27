@@ -14,6 +14,11 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
   const [pick, setPick] = useState('')
   const [typed, setTyped] = useState('')
   const [autoStart, setAutoStart] = useState<boolean | null>(null)
+  const [taken, setTaken] = useState<number[]>([])
+  // Relu après chaque changement de réglage (les raccourcis sont réinscrits).
+  useEffect(() => {
+    desktop?.hotkeysFailed().then(setTaken)
+  }, [config])
 
   useEffect(() => {
     desktop?.getAutoStart().then(setAutoStart)
@@ -85,6 +90,20 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
               setAutoStart(on)
             }}
           />
+        </div>
+        <div className="row">
+          <span>
+            Raccourcis des profils
+            <Hint text="Ctrl + Alt + Maj + 1 à 6 active le profil correspondant, même fenêtre fermée ou en jeu. Pas Ctrl + Alt seul : sur un clavier AZERTY c'est AltGr, qui sert à taper # { [ |." />
+            <span className="muted small" style={{ display: 'block' }}>
+              {config.hotkeys === false
+                ? 'désactivés'
+                : taken.length
+                  ? `Ctrl + Alt + Maj + 1 à 6 · déjà pris par une autre appli : ${taken.map((p) => `+${p}`).join(', ')}`
+                  : 'Ctrl + Alt + Maj + 1 à 6'}
+            </span>
+          </span>
+          <input className="sw" type="checkbox" aria-label="Raccourcis des profils" checked={config.hotkeys !== false} onChange={(e) => onChange({ ...config, hotkeys: e.target.checked })} />
         </div>
         <div className="row">
           <span>
