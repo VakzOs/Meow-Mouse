@@ -110,7 +110,7 @@ ou le menu de la zone de notification. Invisible en plein écran exclusif.
 **SCOPE/VAK** (application) : loupe type Scope X. Tant qu'on maintient un
 bouton (clic droit par défaut, ou molette, latéraux, raccourci clavier ; mode
 maintenir ou basculer), le centre de l'écran principal est grossi (×1,5 à ×8,
-rond ou carré, 120 à 800 px, 30 à 144 images/s) par-dessus le jeu. Capture
+rond ou carré, 120 à 800 px, 30 à 165 images/s) par-dessus le jeu. Capture
 de l'écran (desktopCapturer) recadrée dans une fenêtre transparente exclue de
 la capture (`electron/zoom.cjs`, `zoom.html`). Par défaut seulement quand un
 jeu de la liste est au premier plan (l'écran n'est capturé qu'à ce moment).

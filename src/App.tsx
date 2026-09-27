@@ -45,8 +45,9 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
 function Label({ text }: { text: string }) {
   const i = text.indexOf('/')
   if (i < 0) return <>{text}</>
+  // Même police que le titre et le logo (Archivo grasse, élargie).
   return (
-    <span>
+    <span className="logo">
       {text.slice(0, i)}
       <span className="slash-red">/</span>
       {text.slice(i + 1)}
