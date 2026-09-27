@@ -24,7 +24,7 @@ class ScriptHost {
    * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void,
    *   onButton?: (button: string, down: boolean) => void, onHelperReady?: () => void, onZoom?: (shown: boolean) => void }} o
    */
-  constructor({ dir, send, onDpi, onButton = () => {}, onHelperReady = () => {}, onZoom = () => {}, onSwitch = () => {}, onPoll = () => {} }) {
+  constructor({ dir, send, onDpi, onButton = () => {}, onHelperReady = () => {}, onZoom = () => {}, onSwitch = () => {} }) {
     this.dir = dir
     this.send = send
     this.onDpi = onDpi
@@ -39,11 +39,8 @@ class ScriptHost {
     /** Raccourcis globaux enregistrés, et ceux déjà pris par une autre appli. */
     this.keysRegistered = []
     this.keysFailed = []
-    /** Raisons de garder l'assistant lancé sans script (« zoom », « test »). */
+    /** Raisons de garder l'assistant lancé sans script (« zoom »…). */
     this.helperReasons = new Set()
-    /** Mesure de fréquence TEST/VAK : statistiques toutes les 250 ms. */
-    this.onPoll = onPoll
-    this.measuring = false
     this.profile = 0
     this.worker = null
     this.port = null
@@ -269,13 +266,6 @@ class ScriptHost {
     if (on) this.ensureHelper()
   }
 
-  /** TEST/VAK : mesure de la fréquence d'envoi réelle (Raw Input dans l'assistant). */
-  measurePolling(on) {
-    this.measuring = !!on
-    this.keepHelper(this.measuring, 'test')
-    if (this.helperReady) this.helperSend(`pm ${this.measuring ? 1 : 0}`)
-  }
-
   helperSend(line) {
     if (this.helper?.stdin.writable) this.helper.stdin.write(line + '\n')
   }
@@ -285,16 +275,11 @@ class ScriptHost {
     if (line === 'ready') {
       this.helperReady = true
       this.helperSend(`b ${this.blocked.join(',') || '-'}`)
-      if (this.measuring) this.helperSend('pm 1')
       this.onHelperReady()
       return
     }
     const [kind, a, b, c] = line.split(' ')
     if (kind === 'Z') return this.onZoom(a === '1')
-    if (kind === 'P') {
-      const [, n, mean, min, max, sd] = line.split(' ').map(Number)
-      return this.onPoll({ n, mean, min, max, sd })
-    }
     if (kind === 'D' || kind === 'U') this.onButton(a, kind === 'D')
     if ((kind === 'D' || kind === 'U') && this.ctrl && BTN[a]) {
       Atomics.store(this.ctrl, BTN[a], kind === 'D' ? 1 : 0)

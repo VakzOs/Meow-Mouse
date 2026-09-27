@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { desktop } from './desktop'
 import { LIMITS } from './fusion/protocol'
-import { addWheel, buildReport, emptyWheel, fmtHz, pollPoint, regularityOf, type PollPoint, type WheelStats } from './testerReport'
+import { addWheel, buildReport, emptyWheel, fmtHz, statsFromStamps, type PollPoint, type PreciseStats, type WheelStats } from './testerReport'
 import { Hint } from './ui/common'
 import PollChart from './ui/tester/PollChart'
 import TraceZone from './ui/tester/TraceZone'
@@ -271,8 +270,20 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
   const [side, setSide] = useState({ left: 0, right: 0 })
   const [chatterMs, setChatterMs] = useState(DEFAULT_CHATTER_MS)
   const [rate, setRate] = useState<{ hz: number | null; peak: number | null; regular: number | null }>({ hz: null, peak: null, regular: null })
-  /** Fréquence mesurée par Windows (Raw Input, application de bureau) : 30 s de points. */
+  /** Fréquence mesurée (graphique) : 30 s de points. */
   const [polls, setPolls] = useState<PollPoint[]>([])
+  /**
+   * Mesure précise : souris capturée en mouvement brut (pointer lock), comme dans
+   * un jeu. La fenêtre au premier plan reçoit chaque rapport (Windows 11 limite à
+   * ~125 Hz les programmes en arrière-plan, et le navigateur regroupe sinon).
+   */
+  const [precise, setPrecise] = useState<{ running: boolean; left: number; live: PreciseStats | null; final: (PreciseStats & { peak: number }) | null }>({
+    running: false, left: 0, live: null, final: null,
+  })
+  const preciseAll = useRef<number[]>([])
+  const preciseWin = useRef<number[]>([])
+  const precisePeak = useRef(0)
+  const preciseRunning = useRef(false)
   const [dpiTrials, setDpiTrials] = useState<number[]>([])
   const [now, setNow] = useState(() => Date.now())
   const zone = useRef<HTMLDivElement>(null)
@@ -286,23 +297,82 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
     setSide({ left: 0, right: 0 })
     setRate({ hz: null, peak: null, regular: null })
     setPolls([])
+    setPrecise({ running: false, left: 0, live: null, final: null })
     stamps.current = []
   }, [])
 
-  // Application de bureau : mesure par Windows tant que la page est ouverte.
-  useEffect(() => {
-    if (!desktop) return
-    desktop.test.measure(true)
-    const off = desktop.test.onPoll((s) => {
-      const t = Date.now()
-      setPolls((p) => [...p.filter((x) => x.t > t - 30_000), pollPoint(s, t)])
-    })
-    const clock = setInterval(() => setNow(Date.now()), 250)
-    return () => {
-      off()
-      clearInterval(clock)
-      desktop?.test.measure(false)
+  const PRECISE_MS = 5000
+  const startPrecise = async () => {
+    const el = zone.current as (HTMLDivElement & { requestPointerLock(o?: { unadjustedMovement?: boolean }): Promise<void> | void }) | null
+    if (!el) return
+    try {
+      await el.requestPointerLock({ unadjustedMovement: true })
+    } catch {
+      try {
+        await el.requestPointerLock()
+      } catch {
+        return
+      }
     }
+    preciseAll.current = []
+    preciseWin.current = []
+    precisePeak.current = 0
+    preciseRunning.current = true
+    setPrecise({ running: true, left: PRECISE_MS, live: null, final: null })
+  }
+
+  // Pendant la mesure précise : chaque rapport, fenêtres de 250 ms pour le graphique, arrêt au bout de 5 s.
+  useEffect(() => {
+    const el = zone.current
+    if (!el) return
+    const onRaw = (e: PointerEvent) => {
+      if (!preciseRunning.current) return
+      const list = e.getCoalescedEvents?.() ?? []
+      for (const ev of list.length ? list : [e]) {
+        preciseAll.current.push(ev.timeStamp)
+        preciseWin.current.push(ev.timeStamp)
+      }
+    }
+    const type = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove'
+    const finish = () => {
+      if (!preciseRunning.current) return
+      preciseRunning.current = false
+      const s = statsFromStamps(preciseAll.current)
+      setPrecise({ running: false, left: 0, live: null, final: s ? { ...s, peak: Math.max(precisePeak.current, s.hz) } : null })
+    }
+    const onLock = () => {
+      if (document.pointerLockElement !== el) finish()
+    }
+    let started = 0
+    const tick = setInterval(() => {
+      if (!preciseRunning.current) return
+      if (!started) started = performance.now()
+      const s = statsFromStamps(preciseWin.current)
+      preciseWin.current = []
+      if (s) {
+        precisePeak.current = Math.max(precisePeak.current, s.hz)
+        const t = Date.now()
+        setPolls((p) => [...p.filter((x) => x.t > t - 30_000), { t, hz: s.hz, sd: s.sd }])
+      }
+      const left = PRECISE_MS - (performance.now() - started)
+      setPrecise((p) => ({ ...p, left: Math.max(0, left), live: s ?? p.live }))
+      if (left <= 0) {
+        started = 0
+        document.exitPointerLock()
+      }
+    }, 250)
+    document.addEventListener(type, onRaw as EventListener)
+    document.addEventListener('pointerlockchange', onLock)
+    return () => {
+      clearInterval(tick)
+      document.removeEventListener(type, onRaw as EventListener)
+      document.removeEventListener('pointerlockchange', onLock)
+    }
+  }, [])
+
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(clock)
   }, [])
 
   useEffect(() => {
@@ -346,12 +416,11 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
       const recent = stamps.current.filter((t) => performance.now() - t < 500)
       const hz = estimateRate(recent)
       setRate((r) => ({ hz, peak: hz && (!r.peak || hz > r.peak) ? hz : r.peak, regular: hz ? regularity(recent) : r.regular }))
-      // Navigateur seul (page web) : le graphique suit la mesure du navigateur.
-      if (!desktop && hz) {
+      // Hors mesure précise, le graphique suit la mesure du navigateur.
+      if (hz && !preciseRunning.current) {
         const t = Date.now()
-        setPolls((p) => [...p.filter((x) => x.t > t - 30_000), { t, hz, sd: 0, max: 0 }])
+        setPolls((p) => [...p.filter((x) => x.t > t - 30_000), { t, hz, sd: 0 }])
       }
-      if (!desktop) setNow(Date.now())
     }, 250)
     return () => {
       el.removeEventListener('mousedown', down)
@@ -365,20 +434,15 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
   }, [])
 
   const advice = adviseDebounce(Object.values(stats), debounce !== null && debounce >= 0 ? debounce : null)
-  // Mesure Windows : dernier point récent, maximum et régularité sur les 30 s.
-  const lastPoll = desktop ? polls.at(-1) : undefined
-  const live = lastPoll && now - lastPoll.t < 1000 ? lastPoll : null
-  const peak = desktop && polls.length ? Math.max(...polls.map((p) => p.hz)) : null
-  const meanSd = polls.length ? polls.reduce((a, p) => a + p.sd, 0) / polls.length : 0
-  const meanUs = polls.length ? polls.reduce((a, p) => a + 1e6 / p.hz, 0) / polls.length : 0
-  const regular = desktop && polls.length ? regularityOf({ mean: meanUs, sd: meanSd }) : null
+  // Mesure précise : en cours (dernière fenêtre de 250 ms) ou dernier résultat.
+  const shown = precise.running ? precise.live : precise.final
 
   const exportReport = () => {
     const text = buildReport({
       date: new Date(),
       app: `pulsar-vak ${__APP_VERSION__}`,
       mouse,
-      windows: desktop && polls.length ? { hz: 1e6 / meanUs, peak: peak ?? 0, sd: meanSd, regular: regular ?? 0 } : null,
+      windows: precise.final ? { hz: precise.final.hz, peak: precise.final.peak, sd: precise.final.sd, regular: precise.final.regular } : null,
       browser: rate,
       buttons: BUTTONS.map((b) => ({ label: b.label, presses: stats[b.id].presses, chatters: stats[b.id].chatters, minGap: stats[b.id].minGap })),
       wheel,
@@ -437,34 +501,31 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
         </div>
 
         <div className="test-rate">
-          {desktop && (
-            <div>
-              <div className="muted small">
-                Fréquence réelle (Windows)
-                <Hint text="Comptée par Windows à chaque rapport de la souris (Raw Input) : fiable jusqu'à 8000 Hz, contrairement au navigateur. Bouge la souris en continu." />
-              </div>
-              <div className="big">{fmtHz(live?.hz ?? null)}</div>
-            </div>
-          )}
-          {desktop && (
-            <div>
-              <div className="muted small">Maximum</div>
-              <div className="big">{fmtHz(peak)}</div>
-            </div>
-          )}
-          {desktop && (
-            <div>
-              <div className="muted small">
-                Gigue
-                <Hint text="Écart type entre deux rapports. Faible (quelques µs à quelques dizaines de µs) = liaison stable ; élevé = interférences, dongle trop loin ou port USB saturé." />
-              </div>
-              <div className="big">{live ? `±${Math.round(live.sd)} µs` : '—'}</div>
-            </div>
-          )}
+          <button className="btn inv tall" disabled={precise.running} onClick={startPrecise} style={{ minWidth: 190 }}>
+            {precise.running ? `Bouge la souris… ${Math.ceil(precise.left / 1000)} s` : precise.final ? 'Refaire la mesure précise' : 'Mesure précise (5 s)'}
+          </button>
           <div>
             <div className="muted small">
-              {desktop ? 'Navigateur' : 'Fréquence mesurée'}
-              {!desktop && <Hint text="Mesure du navigateur : au-delà de 1000 Hz, Chrome peut plafonner, c'est normal. L'application de bureau mesure la fréquence réelle par Windows." />}
+              Mesure précise
+              <Hint text="La souris est capturée 5 s en mouvement brut, comme dans un jeu : chaque rapport est compté, jusqu'à 8000 Hz. Bouge-la vite et en rond pendant la mesure ; Échap l'arrête." />
+            </div>
+            <div className="big">{fmtHz(shown?.hz ?? null)}</div>
+          </div>
+          <div>
+            <div className="muted small">Maximum</div>
+            <div className="big">{fmtHz(precise.final?.peak ?? null)}</div>
+          </div>
+          <div>
+            <div className="muted small">
+              Gigue
+              <Hint text="Écart type entre deux rapports. Faible = liaison stable ; élevé = interférences, dongle trop loin ou port USB saturé. Précision limitée à environ 0,1 ms par le navigateur." />
+            </div>
+            <div className="big">{shown ? `±${Math.round(shown.sd)} µs` : '—'}</div>
+          </div>
+          <div>
+            <div className="muted small">
+              Navigateur
+              <Hint text="Mesure sans capture : Windows et le navigateur regroupent les mouvements, elle plafonne souvent vers 1000 Hz. Sert de repère." />
             </div>
             <div className="big">{fmtHz(rate.hz)}</div>
           </div>
@@ -473,7 +534,7 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
               Régularité
               <Hint text="Au-dessus de 90 %, la liaison est stable ; plus bas, rapproche le dongle de la souris (rallonge USB) ou baisse le polling rate." />
             </div>
-            <div className="big">{(regular ?? rate.regular) === null ? '—' : `${Math.round((regular ?? rate.regular)! * 100)} %`}</div>
+            <div className="big">{(shown?.regular ?? rate.regular) == null ? '—' : `${Math.round((shown?.regular ?? rate.regular)! * 100)} %`}</div>
           </div>
         </div>
       </div>
@@ -508,9 +569,9 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
     <section className="card" style={{ maxWidth: 1000 }}>
       <div className="card-head">
         <h2>Fréquence en direct</h2>
-        <span className="small muted">{desktop ? 'Mesurée par Windows (Raw Input)' : 'Mesurée par le navigateur'}</span>
+        <span className="small muted">Navigateur ; mesure précise pendant la capture</span>
       </div>
-      <PollChart points={polls} now={now} source={desktop ? 'Windows' : 'navigateur'} />
+      <PollChart points={polls} now={now} source="navigateur, puis mesure précise" />
     </section>
     <TraceZone />
     <DpiMeter expected={dpi} onResults={setDpiTrials} />

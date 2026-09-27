@@ -1,52 +1,79 @@
 // TEST/VAK : logique pure (molette, fréquence Windows, rapport exportable).
-import type { PollStats } from './desktop'
 
 // ── Molette : crans à contresens ──
 
 export interface WheelStats {
   up: number
   down: number
-  /** Crans partis dans l'autre sens au milieu d'un défilement (molette usée). */
+  /** Crans isolés partis dans l'autre sens au milieu d'un défilement (molette usée). */
   reversals: number
   lastDir: 0 | 1 | -1
   lastT: number
   /** Crans d'affilée dans le même sens. */
   run: number
+  /** Cran à contresens en attente : parasite seulement si le cran suivant revient aussitôt au sens initial. */
+  pending: { t: number; dir: 1 | -1 } | null
 }
 
-export const emptyWheel = (): WheelStats => ({ up: 0, down: 0, reversals: 0, lastDir: 0, lastT: -1e9, run: 0 })
+export const emptyWheel = (): WheelStats => ({ up: 0, down: 0, reversals: 0, lastDir: 0, lastT: -1e9, run: 0, pending: null })
 
-/** Un cran à contresens : sens opposé moins de 80 ms après au moins 3 crans dans l'autre sens. */
+/** Délai sous lequel deux crans font partie du même geste (ms). */
+const QUICK_MS = 80
+
+/**
+ * Un cran à contresens n'est un défaut que s'il est isolé : sens opposé moins de
+ * 80 ms après au moins 3 crans dans un sens, puis retour immédiat au sens initial.
+ * Un aller-retour volontaire (on continue dans le nouveau sens) ne compte pas.
+ */
 export function addWheel(w: WheelStats, t: number, dir: 1 | -1): WheelStats {
-  const flip = w.lastDir !== 0 && dir !== w.lastDir && t - w.lastT < 80 && w.run >= 3
-  return {
-    up: w.up + (dir < 0 ? 1 : 0),
-    down: w.down + (dir > 0 ? 1 : 0),
-    reversals: w.reversals + (flip ? 1 : 0),
-    // Un cran parasite ne change pas le sens du défilement en cours.
-    lastDir: flip ? w.lastDir : dir,
-    lastT: t,
-    run: flip ? w.run : dir === w.lastDir ? w.run + 1 : 1,
+  const counted = { up: w.up + (dir < 0 ? 1 : 0), down: w.down + (dir > 0 ? 1 : 0) }
+  if (w.pending) {
+    if (dir === w.lastDir && t - w.pending.t < QUICK_MS)
+      // Retour aussitôt au sens initial : le cran à contresens était parasite.
+      return { ...w, ...counted, reversals: w.reversals + 1, lastT: t, run: w.run + 1, pending: null }
+    // On continue dans le nouveau sens (ou pause) : vrai changement de sens.
+    const run = dir === w.pending.dir ? 2 : 1
+    return { ...w, ...counted, lastDir: dir, lastT: t, run, pending: null }
   }
+  if (w.lastDir !== 0 && dir !== w.lastDir && t - w.lastT < QUICK_MS && w.run >= 3)
+    return { ...w, ...counted, lastT: t, pending: { t, dir } }
+  return { ...w, ...counted, lastDir: dir, lastT: t, run: dir === w.lastDir ? w.run + 1 : 1, pending: null }
 }
 
-// ── Fréquence mesurée par Windows ──
+// ── Mesure précise (souris capturée, mouvement brut) ──
+
+export interface PreciseStats {
+  n: number
+  hz: number
+  /** Écart type des intervalles (µs) ; limité par la précision des horodatages du navigateur (~0,1 ms). */
+  sd: number
+  regular: number
+}
+
+/**
+ * Fréquence et régularité d'après les horodatages (ms) des rapports reçus.
+ * Les pauses (> 50 ms) ne comptent pas ; null s'il y a trop peu de rapports.
+ */
+export function statsFromStamps(stamps: number[]): PreciseStats | null {
+  const iv: number[] = []
+  for (let i = 1; i < stamps.length; i++) {
+    const d = stamps[i] - stamps[i - 1]
+    if (d >= 0 && d < 50) iv.push(d)
+  }
+  const total = iv.reduce((a, b) => a + b, 0)
+  if (iv.length < 20 || total <= 0) return null
+  const mean = total / iv.length
+  const sd = Math.sqrt(iv.reduce((a, d) => a + (d - mean) ** 2, 0) / iv.length)
+  return { n: iv.length, hz: 1000 / mean, sd: sd * 1000, regular: Math.max(0, Math.min(1, 1 - sd / mean)) }
+}
+
+// ── Graphique ──
 
 export interface PollPoint {
   t: number
   hz: number
-  /** Écart type des intervalles (µs). */
+  /** Écart type des intervalles (µs), 0 si inconnu. */
   sd: number
-  max: number
-}
-
-export function pollPoint(s: PollStats, t: number): PollPoint {
-  return { t, hz: 1e6 / s.mean, sd: s.sd, max: s.max }
-}
-
-/** Régularité (0 à 1) : 1 − écart type / intervalle moyen. */
-export function regularityOf(s: { mean: number; sd: number }): number {
-  return Math.max(0, Math.min(1, 1 - s.sd / s.mean))
 }
 
 /** Fréquences de polling courantes : graduations du graphique et fréquence « visée ». */
@@ -66,6 +93,7 @@ export interface ReportData {
   date: Date
   app: string
   mouse: { model: string; pollingHz: number | null; dpi: number | null; debounceMs: number | null } | null
+  /** Mesure précise (souris capturée). */
   windows: { hz: number; peak: number; sd: number; regular: number } | null
   browser: { hz: number | null; peak: number | null; regular: number | null }
   buttons: { label: string; presses: number; chatters: number; minGap: number | null }[]
@@ -91,7 +119,7 @@ export function buildReport(d: ReportData): string {
   L.push('')
   L.push('Fréquence d’envoi')
   if (d.windows)
-    L.push(`  Windows (Raw Input) : ${fmtHz(d.windows.hz)}, maximum ${fmtHz(d.windows.peak)}, gigue ±${Math.round(d.windows.sd)} µs, régularité ${pct(d.windows.regular)}`)
+    L.push(`  Mesure précise (souris capturée) : ${fmtHz(d.windows.hz)}, maximum ${fmtHz(d.windows.peak)}, gigue ±${Math.round(d.windows.sd)} µs, régularité ${pct(d.windows.regular)}`)
   L.push(`  Navigateur : ${fmtHz(d.browser.hz)}, maximum ${fmtHz(d.browser.peak)}${d.browser.regular !== null ? `, régularité ${pct(d.browser.regular)}` : ''}`)
   L.push('')
   L.push('Boutons')

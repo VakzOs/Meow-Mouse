@@ -21,9 +21,6 @@
 //   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle> <molette 0|1>   loupe native (SCOPE/VAK)
 //   za 0|1   loupe armée (le bouton choisi l'ouvre)   zs 0|1   ouvre / ferme
 //   zr <hwnd> [hwnd…]   fenêtres exclues du grossissement (contour, réticule)
-//   pm 0|1   mesure de la fréquence d'envoi réelle (TEST/VAK)
-// Sortie de la mesure, toutes les 250 ms pendant les mouvements :
-//   P <rapports> <moyenne µs> <min µs> <max µs> <écart type µs>
 // Sortie supplémentaire :  Z 0|1   loupe fermée / ouverte
 using System;
 using System.Collections.Concurrent;
@@ -162,65 +159,13 @@ public static class PvInput
         if (GetRawInputData(hRaw, 0x10000003, rawBuf, ref size, (uint)HDR) == unchecked((uint)-1)) return; // RID_INPUT
         // Lectures directes (pas d'objet par message : jusqu'à 8000 messages par seconde).
         if (Marshal.ReadInt32(rawBuf, 0) != 0) return; // RAWINPUTHEADER.dwType : pas une souris
-        IntPtr device = Marshal.ReadIntPtr(rawBuf, 8); // RAWINPUTHEADER.hDevice
-        if (device == IntPtr.Zero) return; // clic simulé (SendInput)
-        if (measuring && (Marshal.ReadInt32(rawBuf, HDR + 12) != 0 || Marshal.ReadInt32(rawBuf, HDR + 16) != 0)) Measure(device); // lLastX / lLastY
+        if (Marshal.ReadIntPtr(rawBuf, 8) == IntPtr.Zero) return; // RAWINPUTHEADER.hDevice nul : clic simulé (SendInput)
         int flags = (ushort)Marshal.ReadInt16(rawBuf, HDR + 4); // RAWMOUSE.usButtonFlags
         for (int i = 0; i < RAW_BUTTONS.Length; i++)
         {
             if ((flags & (1 << (2 * i))) != 0) Emit(RAW_BUTTONS[i], true);
             if ((flags & (1 << (2 * i + 1))) != 0) Emit(RAW_BUTTONS[i], false);
         }
-    }
-
-    // ── Mesure de la fréquence d'envoi réelle (TEST/VAK) ──
-    // Intervalle entre deux rapports de mouvement du même appareil, horloge
-    // haute résolution ; les pauses (> 50 ms) ne comptent pas.
-    static volatile bool measuring;
-    static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-    static readonly object pollGate = new object();
-    static IntPtr pollDevice = IntPtr.Zero;
-    static long lastTicks, pollN;
-    static double pollSum, pollSq, pollMin = double.MaxValue, pollMax;
-    static Timer pollTimer;
-
-    static void Measure(IntPtr device)
-    {
-        long now = clock.ElapsedTicks;
-        lock (pollGate)
-        {
-            if (device != pollDevice) { pollDevice = device; lastTicks = now; return; }
-            double us = (now - lastTicks) * 1e6 / System.Diagnostics.Stopwatch.Frequency;
-            lastTicks = now;
-            if (us <= 0 || us > 50000) return;
-            pollN++;
-            pollSum += us;
-            pollSq += us * us;
-            if (us < pollMin) pollMin = us;
-            if (us > pollMax) pollMax = us;
-        }
-    }
-
-    static void FlushPoll(object state)
-    {
-        long n; double sum, sq, min, max;
-        lock (pollGate)
-        {
-            n = pollN; sum = pollSum; sq = pollSq; min = pollMin; max = pollMax;
-            pollN = 0; pollSum = 0; pollSq = 0; pollMin = double.MaxValue; pollMax = 0;
-        }
-        if (n < 5) return;
-        double mean = sum / n, sd = Math.Sqrt(Math.Max(0, sq / n - mean * mean));
-        var ci = System.Globalization.CultureInfo.InvariantCulture;
-        output.Add("P " + n + " " + mean.ToString("F1", ci) + " " + min.ToString("F1", ci) + " " + max.ToString("F1", ci) + " " + sd.ToString("F1", ci));
-    }
-
-    static void SetMeasuring(bool on)
-    {
-        lock (pollGate) { pollDevice = IntPtr.Zero; pollN = 0; pollSum = 0; pollSq = 0; pollMin = double.MaxValue; pollMax = 0; }
-        measuring = on;
-        if (on && pollTimer == null) pollTimer = new Timer(FlushPoll, null, 250, 250);
-        if (!on && pollTimer != null) { pollTimer.Dispose(); pollTimer = null; }
     }
 
     static IntPtr RawWndProc(IntPtr h, uint m, IntPtr w, IntPtr l)
@@ -314,9 +259,6 @@ public static class PvInput
                 RefreshHook();
                 break;
             }
-            case "pm":
-                SetMeasuring(p[1] == "1");
-                break;
             case "zc": case "za": case "zs": case "zr":
                 PvMag.Command(p, output);
                 break;

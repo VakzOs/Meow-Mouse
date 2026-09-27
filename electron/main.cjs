@@ -552,7 +552,6 @@ app.whenReady().then(() => {
     onHelperReady: () => zoom?.sendNative(),
     onZoom: (on) => zoom?.onNativeShown(on),
     onSwitch: (info) => showOsd({ kind: 'script', name: info.name, on: info.on }),
-    onPoll: (stats) => win?.webContents.send('test-poll', stats),
   })
   zoom = new ZoomOverlay({
     isGame: isScopeGame,
@@ -570,7 +569,6 @@ app.whenReady().then(() => {
   ipcMain.handle('scripts:saveProfile', (_e, p, cfg) => scripts.saveProfile(p, cfg))
   ipcMain.handle('scripts:setKeys', (_e, keys) => scripts.setKeys(keys))
   ipcMain.handle('scripts:activate', (_e, p, id) => scripts.activate(p, id))
-  ipcMain.on('test:measure', (_e, on) => scripts.measurePolling(on))
   scripts.registerKeys()
   ipcMain.handle('scripts:restart', () => scripts.restart())
   ipcMain.handle('scripts:clear', () => scripts.clearLog())
