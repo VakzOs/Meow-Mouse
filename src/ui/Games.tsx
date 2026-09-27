@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { desktop, profileFor, type AutoConfig, type OpenWindow } from '../desktop'
 import { captureHotkey, formatHotkey, normalizeHotkeys } from '../hotkeys'
-import { CloseIcon, Hint, Select } from './common'
+import { CloseIcon, Hint, ScopeName, Select } from './common'
 
 /** Profils automatiques selon le programme au premier plan (application de bureau). */
 export default function Games({ config, onChange, foreground, activeProfile, nameOf }: {
@@ -123,7 +123,7 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
                     onChange={(e) => onChange({ ...config, rules: config.rules.map((x, j) => (j === i ? { ...x, scope: e.target.checked } : x)) })}
                   />
                   <span>
-                    Utiliser SCOPE<span className="slash-red">/</span>VAK dans ce jeu
+                    Utiliser <ScopeName /> dans ce jeu
                   </span>
                 </label>
               )}
