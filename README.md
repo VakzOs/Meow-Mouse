@@ -131,7 +131,11 @@ Deux protocoles, choisis automatiquement :
   `dist-single/pulsar-vak.html` dans Chrome ou Edge (double-clic).
 - **Application Windows** : sur le PC, double-clic sur `construire-windows.bat`
   (Node.js LTS et Git requis) : met à jour le code, puis crée
-  `release\Pulsar-Vak-Setup-x.y.z.exe`. Lancer sans installer : `npm run app`.
+  `release\Pulsar-Vak-Setup-x.y.z.exe`. `npm ci` n'est relancé que si les
+  dépendances de `package-lock.json` ont changé (sinon Electron serait retéléchargé à chaque
+  fois). Les avertissements « deprecated » (glob, inflight, rimraf, boolean)
+  viennent d'electron-builder : outils de construction, absents de l'appli.
+  Lancer sans installer : `npm run app`.
 - **Développement** : `npm install`, puis `npm run dev`.
 - **Tests** : `npm test` (protocole et souris simulée).
 
