@@ -94,7 +94,8 @@ sous 20 %, puis sous 10 % (réarmée par la charge) : bulle à l'écran (5 s,
 orange puis rouge), notification Windows ou rien ; bouton « Essayer ».
 
 **Signal sans fil** : qualité de la liaison souris-dongle (0-100 %, envoyée
-par le dongle environ une fois par seconde), barre bleue sous la batterie.
+par le dongle environ une fois par seconde), barre bleue sous la batterie,
+moyenne sur 4 s pour qu'elle ne saute pas.
 
 **Batterie** : estimation de la fin de charge (« 100 % dans ~X min ») et de
 l'autonomie sur batterie (« ~31 h restantes »), mesurées sur la montée ou la
