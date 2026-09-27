@@ -32,7 +32,8 @@ let status = { profile: 0, battery: null, charging: false, remaining: null, name
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
 const DEFAULT_HOTKEYS = [1, 2, 3, 4, 5, 6].map((p) => `CommandOrControl+Alt+${p}`)
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS }
+const BATTERY_ALERTS = ['bubble', 'notification', 'off']
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble' }
 
 function readConfig() {
   try {
@@ -47,6 +48,7 @@ function writeConfig(c) {
   const clean = {
     enabled: !!c.enabled,
     osd: c.osd !== false,
+    batteryAlert: BATTERY_ALERTS.includes(c.batteryAlert) ? c.batteryAlert : 'bubble',
     hotkeys: c.hotkeys !== false,
     // Même validation que normalizeHotkeys (src/hotkeys.ts) : 6 raccourcis, '' = aucun.
     hotkeyKeys: Array.isArray(c.hotkeyKeys)
@@ -171,15 +173,21 @@ const batteryAlerted = new Set()
 
 function checkBattery(level, charging) {
   const t = batteryAlert(batteryAlerted, level, charging)
-  if (t === null) return
-  // Bulle à l'écran (plus visible en jeu qu'une notification), sauf si les bulles sont désactivées.
-  if (readConfig().osd) return showOsd({ kind: 'battery', level, critical: t === 10 }, { force: true, ms: 5000 })
+  if (t !== null) showBatteryAlert(level, t === 10)
+}
+
+/** Alerte selon le réglage d'Énergie : bulle à l'écran (défaut), notification Windows ou rien. */
+function showBatteryAlert(level, critical) {
+  const mode = readConfig().batteryAlert
+  if (mode === 'off') return
+  // Bulle : plus visible en jeu qu'une notification, affichée même appli ouverte.
+  if (mode === 'bubble') return showOsd({ kind: 'battery', level, critical }, { force: true, ms: 5000 })
   if (!Notification.isSupported()) return
   const n = new Notification({
-    title: t === 10 ? 'Batterie de la souris très faible' : 'Batterie de la souris faible',
+    title: critical ? 'Batterie de la souris très faible' : 'Batterie de la souris faible',
     body: `Plus que ${level} % sur la Feinmann F01. Pense à la mettre en charge.`,
     icon: iconPath(),
-    urgency: t === 10 ? 'critical' : 'normal',
+    urgency: critical ? 'critical' : 'normal',
   })
   n.on('click', showWindow)
   n.show()
@@ -266,9 +274,12 @@ function requestProfile(p) {
 
 let lastOsd = { key: '', at: 0 }
 
-/** `force` : affichée même appli au premier plan (alerte batterie) ; `ms` : durée d'affichage. */
+/**
+ * `force` : alerte batterie, affichée même appli au premier plan et même si
+ * les bulles DPI/profil sont désactivées (elle a son propre réglage) ; `ms` : durée.
+ */
 function showOsd(payload, { force = false, ms = 1800 } = {}) {
-  if (!readConfig().osd) return
+  if (!force && !readConfig().osd) return
   // Même bulle déjà affichée à l'instant (demande, puis confirmation par la souris) : on ne la relance pas.
   const key = payload.kind === 'profile' ? `profil:${payload.profile}` : payload.kind === 'battery' ? `batterie:${payload.level}` : `dpi:${payload.stage}:${payload.dpi}`
   const now = Date.now()
@@ -496,6 +507,11 @@ app.whenReady().then(() => {
   ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
   ipcMain.on('osd', (_e, p) => showOsd(p))
   ipcMain.handle('hotkeys:failed', () => hotkeysFailed)
+  // Bouton « Essayer » d'Énergie : alerte avec la batterie actuelle, sans attendre 20 %.
+  ipcMain.on('battery:test', () => {
+    lastOsd = { key: '', at: 0 }
+    showBatteryAlert(status.battery ?? 18, (status.battery ?? 18) < 10)
+  })
   // Pendant la saisie d'un raccourci dans l'appli : ne pas changer de profil.
   ipcMain.on('hotkeys:pause', (_e, on) => (on ? clearHotkeys() : applyHotkeys()))
   ipcMain.handle('update:get', () => updateState())

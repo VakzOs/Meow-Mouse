@@ -400,5 +400,6 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .btn.hotkey { min-width: 170px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
 .btn.hotkey.capturing { border-color: var(--accent); color: var(--accent-text); font-family: inherit; }
-.device-card .signal { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-.device-card .signal.weak { color: var(--warn-fg); }
+.meter.signal { margin-top: -2px; }
+.meter.signal .bar > div { background: var(--accent); }
+.meter.signal span { color: var(--accent-text); }
