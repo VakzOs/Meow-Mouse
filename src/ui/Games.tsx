@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { desktop, profileFor, type AutoConfig, type OpenWindow } from '../desktop'
 import { captureHotkey, formatHotkey, normalizeHotkeys } from '../hotkeys'
-import { CloseIcon, Hint, ScopeName, Select } from './common'
+import { CloseIcon, CrossName, Hint, ScopeName, Select } from './common'
 
 /** Profils automatiques selon le programme au premier plan (application de bureau). */
 export default function Games({ config, onChange, foreground, activeProfile, nameOf }: {
@@ -124,6 +124,19 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
                   />
                   <span>
                     Utiliser <ScopeName /> dans ce jeu
+                  </span>
+                </label>
+              )}
+              {config.cross?.enabled && (
+                <label className="cross scope-game">
+                  <input
+                    className="sw"
+                    type="checkbox"
+                    checked={!!r.cross}
+                    onChange={(e) => onChange({ ...config, rules: config.rules.map((x, j) => (j === i ? { ...x, cross: e.target.checked } : x)) })}
+                  />
+                  <span>
+                    Utiliser <CrossName /> dans ce jeu
                   </span>
                 </label>
               )}

@@ -13,8 +13,12 @@ import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoi
 import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
 import { desktop, profileFor, type AutoConfig, type FirmwareInfo, type UpdateState } from './desktop'
 import { hasEventChannel, parseDongleEvent } from './fusion/events'
+import { CHANGELOG, compareVersions, releasesSince, type Release } from './changelog'
+import { addSample, parseHistory, type Sample } from './batteryHistory'
+import BatteryChart from './ui/BatteryChart'
 import Games from './ui/Games'
 import Zoom from './ui/Zoom'
+import Cross from './ui/Cross'
 import Scripts from './ui/Scripts'
 import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
@@ -27,7 +31,7 @@ interface LogLine {
   msg: string
 }
 
-type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'zoom' | 'scripts' | 'log' | 'tester'
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'zoom' | 'cross' | 'scripts' | 'log' | 'tester'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, polling rate et capteur.' },
@@ -39,26 +43,31 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
+  { id: 'cross', label: 'CROSS/VAK', icon: ICONS.cross, subtitle: 'Réticule : un viseur au centre de l’écran en jeu.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
-/** Nom affiché : « SCOPE/VAK » avec le slash en rouge (comme le bleu de PULSAR/VAK). */
+/** Couleur du slash de chaque outil : rouge pour SCOPE/VAK, jaune pour CROSS/VAK. */
+const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow' }
+
+/** Nom affiché d'un outil (« SCOPE/VAK », « CROSS/VAK ») : police du logo, slash coloré. */
 function Label({ text }: { text: string }) {
   const i = text.indexOf('/')
   if (i < 0) return <>{text}</>
+  const slash = SLASH[text.slice(0, i)] ?? 'slash-red'
   // Même police que le titre et le logo (Archivo grasse, élargie).
   return (
     <span className="logo">
       {text.slice(0, i)}
-      <span className="slash-red">/</span>
+      <span className={slash}>/</span>
       {text.slice(i + 1)}
     </span>
   )
 }
 
-const NAV_SHOWN = NAV.filter((n) => (n.id !== 'games' && n.id !== 'zoom' && n.id !== 'scripts') || desktop)
+const NAV_SHOWN = NAV.filter((n) => !['games', 'zoom', 'cross', 'scripts'].includes(n.id) || desktop)
 const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros', 'games', 'scripts']
 /** Sections qui n'écrivent pas de réglages (pas de « Lecture seule »). */
-const NO_WRITE: Section[] = ['games', 'zoom', 'scripts']
+const NO_WRITE: Section[] = ['games', 'zoom', 'cross', 'scripts']
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
@@ -131,6 +140,9 @@ const NAMES_KEY = 'pulsar-vak:noms-profils'
 const CHARGE_RATE_KEY = 'pulsar-vak:vitesse-charge'
 /** Rafraîchissement de la barre de signal (moyenne des mesures reçues entre deux). */
 const SIGNAL_EVERY_MS = 4000
+/** Dernière version dont les nouveautés ont été montrées. */
+const SEEN_VERSION_KEY = 'pulsar-vak:version-vue'
+const HISTORY_KEY = 'pulsar-vak:historique-batterie'
 const DISCHARGE_KEY = 'pulsar-vak:decharge'
 const DISCHARGE_RATE_KEY = 'pulsar-vak:vitesse-decharge'
 const loadDischarge = (): DischargePoint[] => {
@@ -182,6 +194,7 @@ export default function App() {
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [charge, setCharge] = useState<ChargePoint[]>([])
   const [discharge, setDischarge] = useState<DischargePoint[]>(loadDischarge)
+  const [history, setHistory] = useState<Sample[]>(() => parseHistory(store.get(HISTORY_KEY)))
   const [firmware, setFirmware] = useState<FirmwareInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
@@ -191,6 +204,15 @@ export default function App() {
   const [autoConfig, setAutoConfig] = useState<AutoConfig | null>(null)
   const [foreground, setForeground] = useState('')
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [news, setNews] = useState<Release[] | null>(null)
+
+  // Après une mise à jour : les nouveautés depuis la dernière version vue.
+  useEffect(() => {
+    const seen = store.get(SEEN_VERSION_KEY)
+    store.set(SEEN_VERSION_KEY, __APP_VERSION__)
+    const list = seen ? releasesSince(seen, __APP_VERSION__) : CHANGELOG.filter((r) => r.version === __APP_VERSION__)
+    if (list.length && (!seen || compareVersions(seen, __APP_VERSION__) < 0)) setNews(list)
+  }, [])
   /**
    * Qualité du signal sans fil (0-100). Le dongle l'envoie environ une fois par
    * seconde ; on affiche la moyenne toutes les 4 s pour que la barre ne saute pas.
@@ -392,6 +414,13 @@ export default function App() {
           if (rate) store.set(CHARGE_RATE_KEY, String(Math.round(rate)))
           return next
         })
+        // Historique (graphique d'Énergie), gardé 7 jours.
+        if (battery && battery.level >= 0)
+          setHistory((h) => {
+            const next = addSample(h, Date.now(), battery.level, battery.charging)
+            if (next !== h) store.set(HISTORY_KEY, JSON.stringify(next))
+            return next
+          })
         // Sur batterie : autonomie mesurée d'une session à l'autre (gardée si l'appli redémarre).
         if (battery && !battery.charging && battery.level >= 0)
           setDischarge((d) => {
@@ -722,11 +751,14 @@ export default function App() {
               PULSAR<span>/</span>VAK
             </span>
             <span>v{__APP_VERSION__}</span>
+            <button className="linkish" onClick={() => setNews(CHANGELOG.slice(0, 6))}>
+              Nouveautés
+            </button>
           </div>
         </div>
       </aside>
 
-      <svg className="bg-slash" viewBox="0 0 240 260" aria-hidden="true">
+      <svg className={`bg-slash ${section === 'zoom' ? 'red' : section === 'cross' ? 'yellow' : ''}`} viewBox="0 0 240 260" aria-hidden="true">
         <path d="M168 0h52L72 260H20z" />
       </svg>
       <main className="main">
@@ -787,6 +819,7 @@ export default function App() {
             {section === 'btns' && <Buttons mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'led' && <Lighting mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'power' && <Power mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'power' && !fusion.demo && <BatteryChart history={history} now={now} />}
             {section === 'power' && desktop && autoConfig && (
               <section className="card w-560">
                 <div className="row" style={{ borderTop: 'none', minHeight: 56 }}>
@@ -863,6 +896,7 @@ export default function App() {
         )}
 
         {section === 'zoom' && desktop && autoConfig && <Zoom config={autoConfig} onChange={saveAutoConfig} />}
+        {section === 'cross' && desktop && autoConfig && <Cross config={autoConfig} onChange={saveAutoConfig} />}
         {section === 'tester' && <MouseTester dpi={snap && !fusion?.demo ? snap.dpi.stages[snap.dpi.active - 1]?.x ?? null : null} debounce={snap && !fusion?.demo ? snap.debounceMs : null} />}
       </main>
 
@@ -896,6 +930,22 @@ export default function App() {
             if (ok && names[snap.activeProfile] && !names[target]) rename(target, `${nameOf(snap.activeProfile)} (copie)`)
           }}
         />
+      )}
+      {news && (
+        <Modal title="Nouveautés" onClose={() => setNews(null)} footer={<button className="btn inv" onClick={() => setNews(null)}>OK</button>}>
+          <div className="news">
+            {news.map((r) => (
+              <section key={r.version}>
+                <h3>Version {r.version}</h3>
+                <ul>
+                  {r.items.map((it) => (
+                    <li key={it}>{it}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </Modal>
       )}
       {modal === 'save' && fusion && snap && (
         <Modal title="Sauvegarder" onClose={() => setModal(null)} footer={<button className="btn ghost" onClick={() => setModal(null)}>Annuler</button>}>

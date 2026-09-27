@@ -1,0 +1,7 @@
+// Pont de la fenêtre du réticule CROSS/VAK (voir crosshair.cjs).
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('crossApi', {
+  onConfig: (cb) => ipcRenderer.on('cross:config', (_e, c) => cb(c)),
+  ready: () => ipcRenderer.send('cross:ready'),
+})

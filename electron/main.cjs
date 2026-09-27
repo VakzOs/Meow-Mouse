@@ -15,6 +15,7 @@ const { readBuildInfo, checkUpdate, startUpdate } = require('./update.cjs')
 const { dongleVersion, findFusion2 } = require('./firmware.cjs')
 const { OSD_HTML, OSD_SIZE } = require('./osd.cjs')
 const { ZoomOverlay, cleanZoom } = require('./zoom.cjs')
+const { CrossOverlay, cleanCrossLoose } = require('./crosshair.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -30,13 +31,15 @@ let quitting = false
 let status = { profile: 0, battery: null, charging: false, remaining: null, names: {} }
 /** Loupe à l'écran (type Scope X), voir zoom.cjs. */
 let zoom = null
+/** Réticule à l'écran CROSS/VAK, voir crosshair.cjs. */
+let cross = null
 
 // ── Réglages du bureau (profils par jeu, démarrage) ──
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
 const DEFAULT_HOTKEYS = [1, 2, 3, 4, 5, 6].map((p) => `CommandOrControl+Alt+${p}`)
 const BATTERY_ALERTS = ['bubble', 'notification', 'off']
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble', zoom: cleanZoom({}) }
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble', zoom: cleanZoom({}), cross: cleanCrossLoose({}) }
 
 function readConfig() {
   try {
@@ -53,6 +56,7 @@ function writeConfig(c) {
     osd: c.osd !== false,
     batteryAlert: BATTERY_ALERTS.includes(c.batteryAlert) ? c.batteryAlert : 'bubble',
     zoom: cleanZoom(c.zoom),
+    cross: cleanCrossLoose(c.cross),
     hotkeys: c.hotkeys !== false,
     // Même validation que normalizeHotkeys (src/hotkeys.ts) : 6 raccourcis, '' = aucun.
     hotkeyKeys: Array.isArray(c.hotkeyKeys)
@@ -61,12 +65,13 @@ function writeConfig(c) {
     defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
     rules: (Array.isArray(c.rules) ? c.rules : [])
       .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
-      .map((r) => ({ exe: r.exe.trim().replace(/\.exe$/i, ''), profile: r.profile, scope: !!r.scope })),
+      .map((r) => ({ exe: r.exe.trim().replace(/\.exe$/i, ''), profile: r.profile, scope: !!r.scope, cross: !!r.cross })),
   }
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
   fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
   if (app.isReady()) applyHotkeys(clean)
   zoom?.configure(clean.zoom)
+  cross?.configure(clean.cross)
   return clean
 }
 
@@ -100,11 +105,13 @@ function applyHotkeys(cfg = readConfig()) {
   if (hotkeysFailed.length) console.warn(`Raccourcis indisponibles (profils ${hotkeysFailed.join(', ')})`)
 }
 
-/** Le programme au premier plan est-il un jeu où SCOPE/VAK est coché (section Jeux) ? */
-function isScopeGame() {
+/** Le programme au premier plan est-il un jeu où l'option `flag` est cochée (section Jeux) ? */
+function foregroundGameHas(flag) {
   const n = foreground.trim().replace(/\.exe$/i, '').toLowerCase()
-  return !!n && readConfig().rules.some((r) => r.scope && r.exe.toLowerCase() === n)
+  return !!n && readConfig().rules.some((r) => r[flag] && r.exe.toLowerCase() === n)
 }
+const isScopeGame = () => foregroundGameHas('scope')
+const isCrossGame = () => foregroundGameHas('cross')
 
 // ── Programme au premier plan (PowerShell, sans module natif) ──
 
@@ -147,6 +154,7 @@ function startWatcher() {
       foreground = name
       win?.webContents.send('foreground', name)
       zoom?.refresh() // la loupe ne capture l'écran qu'en jeu (si « seulement en jeu »)
+      cross?.refresh() // réticule seulement dans les jeux choisis
     }
   })
   watcher.on('exit', () => {
@@ -538,11 +546,16 @@ app.whenReady().then(() => {
   })
   zoom = new ZoomOverlay({
     isGame: isScopeGame,
+    extraWindows: () => [cross?.hwnd()].filter(Boolean),
+    onShown: () => cross?.raise(),
     helper: { keep: (on) => scripts.keepHelper(on), send: (l) => scripts.helperSend(l), ready: () => scripts.helperReady },
     log: (m) => console.warn(m),
   })
   zoom.configure(readConfig().zoom)
   ipcMain.on('zoom:test', () => zoom.test())
+  cross = new CrossOverlay({ isGame: isCrossGame, onWindow: () => zoom?.sendExclusions() })
+  cross.configure(readConfig().cross)
+  ipcMain.on('cross:test', () => cross.test())
   ipcMain.handle('scripts:get', () => scripts.getAll())
   ipcMain.handle('scripts:save', (_e, p, cfg) => scripts.save(p, cfg))
   ipcMain.handle('scripts:restart', () => scripts.restart())
@@ -584,6 +597,7 @@ app.on('before-quit', () => {
   watcher?.kill()
   scripts?.dispose()
   zoom?.dispose()
+  cross?.dispose()
   osd?.destroy()
 })
 app.on('window-all-closed', () => {

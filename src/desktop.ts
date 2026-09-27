@@ -1,3 +1,4 @@
+import type { CrossConfig } from './crosshair'
 import type { MacroEvent } from './fusion/macro'
 
 // Fonctions de l'application de bureau (Electron, electron/preload.cjs).
@@ -9,6 +10,8 @@ export interface GameRule {
   profile: number
   /** SCOPE/VAK utilisable dans ce jeu. */
   scope?: boolean
+  /** Réticule CROSS/VAK affiché dans ce jeu. */
+  cross?: boolean
 }
 
 export interface AutoConfig {
@@ -20,6 +23,8 @@ export interface AutoConfig {
   osd?: boolean
   /** Loupe à l'écran (type Scope X). */
   zoom?: ZoomConfig
+  /** Réticule à l'écran CROSS/VAK. */
+  cross?: Partial<CrossConfig>
   /** Alerte batterie faible (sous 20 %, puis 10 %) : bulle à l'écran, notification Windows ou rien. */
   batteryAlert?: 'bubble' | 'notification' | 'off'
   /** Raccourcis globaux pour changer de profil. */
@@ -46,10 +51,12 @@ export interface ZoomConfig {
   onlyGames: boolean
   /** « native » : loupe de Windows (faible latence) ; « capture » : capture de l'écran (secours). */
   engine: 'native' | 'capture'
+  /** Molette pendant la loupe : change le grossissement (moteur Windows). */
+  wheel: boolean
 }
 
 export const ZOOM_DEFAULT: ZoomConfig = {
-  enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true, engine: 'native',
+  enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true, engine: 'native', wheel: true,
 }
 
 export type OsdPayload =
@@ -137,6 +144,8 @@ export interface DesktopApi {
   testBatteryAlert(): void
   /** Affiche la loupe 4 s (bouton « Essayer »). */
   testZoom(): void
+  /** Affiche le réticule 4 s (bouton « Essayer »). */
+  testCross(): void
   /** Profils dont le raccourci est déjà pris par une autre application. */
   hotkeysFailed(): Promise<number[]>
   /** Suspend les raccourcis pendant qu'on en saisit un nouveau. */

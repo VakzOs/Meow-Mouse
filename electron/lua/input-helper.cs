@@ -13,9 +13,9 @@
 //   sp <1..20>                 vitesse du pointeur    sr   rétablit la vitesse d'origine
 //   b <boutons séparés par des virgules ou ->  boutons dont le clic d'origine est bloqué
 //   q <id> pos|vpos|key|lock|speed <vk>        question
-//   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle>   loupe native (SCOPE/VAK)
+//   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle> <molette 0|1>   loupe native (SCOPE/VAK)
 //   za 0|1   loupe armée (le bouton choisi l'ouvre)   zs 0|1   ouvre / ferme
-//   zr <hwnd>   fenêtre du contour, exclue du grossissement
+//   zr <hwnd> [hwnd…]   fenêtres exclues du grossissement (contour, réticule)
 // Sortie supplémentaire :  Z 0|1   loupe fermée / ouverte
 using System;
 using System.Collections.Concurrent;
@@ -84,6 +84,8 @@ public static class PvInput
                 var h = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
                 if ((h.flags & 1) == 0) // LLMHF_INJECTED : ignorer les clics simulés
                 {
+                    // Molette pendant la loupe : change le grossissement, sans l'envoyer au jeu.
+                    if (msg == 0x20A && PvMag.OnWheel((short)(h.mouseData >> 16))) return (IntPtr)1;
                     string b = null; bool down = false;
                     switch (msg)
                     {
@@ -279,10 +281,13 @@ public static class PvMag
     static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
     static WndProc proc; // gardé en vie
-    static IntPtr host = IntPtr.Zero, mag = IntPtr.Zero, ring = IntPtr.Zero;
+    static IntPtr host = IntPtr.Zero, mag = IntPtr.Zero;
+    static IntPtr[] extra = new IntPtr[0];
     static volatile bool shown, armed, toggleMode, ready;
     static volatile string trigger = "-";
-    static int size = 320; static float factor = 2f; static bool round = true;
+    static int size = 320; static float factor = 2f, baseFactor = 2f; static bool round = true;
+    static volatile bool wheel = true;
+    static readonly float[] STEPS = { 1.5f, 2f, 3f, 4f, 6f, 8f };
     static BlockingCollection<string> output;
     static readonly object gate = new object();
 
@@ -295,11 +300,13 @@ public static class PvMag
                 lock (gate)
                 {
                     size = Math.Max(60, int.Parse(p[1]));
-                    factor = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                    baseFactor = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                    factor = baseFactor;
                     round = p[3] == "c";
                 }
                 trigger = p[4];
                 toggleMode = p[5] == "toggle";
+                wheel = p.Length < 7 || p[6] == "1";
                 Start();
                 if (ready) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
                 break;
@@ -312,7 +319,9 @@ public static class PvMag
                 Show(p[1] == "1");
                 break;
             case "zr":
-                ring = new IntPtr(long.Parse(p[1]));
+                var l = new System.Collections.Generic.List<IntPtr>();
+                for (int k = 1; k < p.Length; k++) if (p[k] != "") l.Add(new IntPtr(long.Parse(p[k])));
+                lock (gate) extra = l.ToArray();
                 if (ready) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
                 break;
         }
@@ -326,9 +335,27 @@ public static class PvMag
         else Show(down);
     }
 
+    /** Cran de molette pendant la loupe : grossissement suivant ou précédent. true = consommé. */
+    public static bool OnWheel(int delta)
+    {
+        if (!shown || !wheel || !ready || delta == 0) return false;
+        lock (gate)
+        {
+            int i = 0;
+            while (i < STEPS.Length - 1 && STEPS[i] < factor - 0.01f) i++;
+            i = delta > 0 ? Math.Min(STEPS.Length - 1, i + 1) : Math.Max(0, i - 1);
+            factor = STEPS[i];
+        }
+        PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
+        return true;
+    }
+
     static void Show(bool on)
     {
         if (shown == on || !ready) return;
+        // Chaque ouverture repart du grossissement réglé.
+        if (on) lock (gate) factor = baseFactor;
+        if (on) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
         shown = on;
         PostMessage(host, WM_SHOW, (IntPtr)(on ? 1 : 0), IntPtr.Zero);
         if (output != null) output.Add(on ? "Z 1" : "Z 0");
@@ -416,8 +443,11 @@ public static class PvMag
         SetWindowRgn(host, r ? CreateEllipticRgn(0, 0, s + 1, s + 1) : CreateRoundRectRgn(0, 0, s + 1, s + 1, s / 16, s / 16), true);
         var t = new MAGTRANSFORM { v = new float[] { f, 0, 0, 0, f, 0, 0, 0, 1 } };
         MagSetWindowTransform(mag, ref t);
-        // La loupe et son contour ne se grossissent pas eux-mêmes.
-        var list = ring != IntPtr.Zero ? new[] { host, ring } : new[] { host };
+        // La loupe, son contour et le réticule ne sont pas grossis.
+        IntPtr[] ex; lock (gate) ex = extra;
+        var list = new IntPtr[ex.Length + 1];
+        list[0] = host;
+        Array.Copy(ex, 0, list, 1, ex.Length);
         MagSetWindowFilterList(mag, 0, list.Length, list);
     }
 
