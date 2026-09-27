@@ -404,3 +404,6 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .meter.signal .bar > div { background: var(--accent); }
 .meter.signal span { color: var(--accent-text); }
 .slash-red { color: #e5484d; }
+/* SCOPE/VAK : accent rouge (bulles d'aide, interrupteurs, curseurs) sur sa page. */
+.scope { --accent: #e5484d; --accent-text: #d93b41; }
+.theme.dark .scope { --accent-text: #ff6b6b; }

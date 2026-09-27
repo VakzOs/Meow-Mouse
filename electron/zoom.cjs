@@ -54,10 +54,16 @@ function cleanZoom(z) {
   }
 }
 
+/**
+ * Débord du contour autour de la loupe native (px). La fenêtre de Windows est
+ * découpée sans lissage (bord en escalier) : le contour, lissé, est centré sur
+ * ce bord et le recouvre des deux côtés.
+ */
+const RING_PAD = 4
 const RING_HTML = (shape) => `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
-div{position:absolute;inset:0;box-sizing:border-box;border-radius:${shape === 'circle' ? '50%' : '10px'};
-box-shadow:inset 0 0 0 3px #e5484d,inset 0 0 0 4px rgba(0,0,0,.45)}
+div{position:absolute;inset:0;box-sizing:border-box;border:${RING_PAD + 2}px solid #e5484d;border-radius:${shape === 'circle' ? '50%' : `${10 + RING_PAD}px`};
+box-shadow:inset 0 0 0 1px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.35)}
 </style></head><body><div></div></body></html>`
 
 class ZoomOverlay {
@@ -151,7 +157,7 @@ class ZoomOverlay {
     if (this.ring && !this.ring.isDestroyed() && old.size === this.cfg.size && old.shape === this.cfg.shape) return
     this.closeRing()
     const d = screen.getPrimaryDisplay()
-    const s = this.cfg.size
+    const s = this.cfg.size + 2 * RING_PAD
     this.ring = new BrowserWindow({
       x: Math.round(d.bounds.x + (d.bounds.width - s) / 2),
       y: Math.round(d.bounds.y + (d.bounds.height - s) / 2),
