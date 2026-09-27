@@ -472,7 +472,10 @@ export class FeinmannF01 {
   }
 
   async batteryLevel(quiet = false): Promise<number> {
-    return (await this.query({ cat: 0x08, reg: 0x01, sub: 0x01, profile: 0, quiet }))[6]
+    const v = (await this.query({ cat: 0x08, reg: 0x01, sub: 0x01, profile: 0, quiet }))[6]
+    // 0xFF (255 %) : la souris répond pendant un changement de profil sans avoir relu sa batterie.
+    if (v > 100) throw new Error(`Batterie : valeur invalide (${v})`)
+    return v
   }
 
   async charging(quiet = false): Promise<boolean> {
@@ -545,7 +548,8 @@ export class FeinmannF01 {
   }
 
   /** Lit tout ce qui est connu. Un réglage qui échoue n'arrête pas la lecture. */
-  async readAll(): Promise<FusionSnapshot> {
+  /** `expected` : profil qu'on vient d'activer (la souris peut encore annoncer l'ancien un instant). */
+  async readAll(expected?: number): Promise<FusionSnapshot> {
     const errors: string[] = []
     const safe = async <T,>(label: string, f: () => Promise<T>, fallback: T): Promise<T> => {
       try {
@@ -557,7 +561,11 @@ export class FeinmannF01 {
     }
     // Le profil actif conditionne toutes les lectures par profil : s'il ne
     // répond pas, la souris est hors ligne et on s'arrête là.
-    const activeProfile = await this.activeProfile()
+    let activeProfile = await this.activeProfile()
+    for (let i = 0; expected !== undefined && activeProfile !== expected && i < 6; i++) {
+      await sleep(250)
+      activeProfile = await this.activeProfile()
+    }
     const p = activeProfile >= 1 && activeProfile <= 6 ? activeProfile : 1
 
     const dpi = await safe('DPI', () => this.dpiStages(p), { active: 0, count: 0, stages: [] })

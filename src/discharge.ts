@@ -17,6 +17,7 @@ const RECHARGED = 2
  * nouveau niveau (baisse). Repart de zéro après une recharge ou une longue pause.
  */
 export function addDischarge(points: DischargePoint[], t: number, level: number): DischargePoint[] {
+  if (!(level >= 0 && level <= 100)) return points // lecture ratée (255 %)
   const last = points.at(-1)
   if (!last || level >= last.level + RECHARGED || t - last.t > MAX_GAP_MS) return [{ t, level }]
   if (level >= last.level) return points
