@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { LIMITS } from './fusion/protocol'
+import { Hint } from './ui/common'
 
 // Testeur de souris : n'utilise que les événements du navigateur, aucune
 // connexion à la souris n'est nécessaire.
@@ -25,6 +27,8 @@ export interface ButtonStats {
   chatters: number
   /** Plus court intervalle relâchement → appui observé (ms). */
   minGap: number | null
+  /** Plus long écart parmi les doubles-clics parasites (durée du rebond, ms). */
+  maxChatterGap: number | null
   /** Dernière durée d'appui (ms). */
   lastHold: number | null
   lastUp: number | null
@@ -32,17 +36,19 @@ export interface ButtonStats {
 }
 
 const emptyStats = (): ButtonStats => ({
-  down: false, presses: 0, chatters: 0, minGap: null, lastHold: null, lastUp: null, lastDown: null,
+  down: false, presses: 0, chatters: 0, minGap: null, maxChatterGap: null, lastHold: null, lastUp: null, lastDown: null,
 })
 
 /** Met à jour les statistiques d'un bouton (pur, testable). */
 export function onPress(s: ButtonStats, t: number, chatterMs: number): ButtonStats {
   const gap = s.lastUp === null ? null : t - s.lastUp
+  const chatter = gap !== null && gap < chatterMs
   return {
     ...s,
     down: true,
     presses: s.presses + 1,
-    chatters: s.chatters + (gap !== null && gap < chatterMs ? 1 : 0),
+    chatters: s.chatters + (chatter ? 1 : 0),
+    maxChatterGap: chatter ? Math.max(s.maxChatterGap ?? 0, gap) : s.maxChatterGap,
     minGap: gap === null ? s.minGap : s.minGap === null ? gap : Math.min(s.minGap, gap),
     lastDown: t,
   }
@@ -66,13 +72,182 @@ export function estimateRate(timestamps: number[]): number | null {
   return 1000 / median
 }
 
-export default function MouseTester() {
+/** Part des intervalles à ±20 % de la médiane (0 à 1) : régularité de l'envoi. */
+export function regularity(timestamps: number[]): number | null {
+  const intervals: number[] = []
+  for (let i = 1; i < timestamps.length; i++) {
+    const d = timestamps[i] - timestamps[i - 1]
+    if (d > 0 && d < 50) intervals.push(d)
+  }
+  if (intervals.length < 20) return null
+  const median = [...intervals].sort((a, b) => a - b)[Math.floor(intervals.length / 2)]
+  return intervals.filter((d) => Math.abs(d - median) <= median * 0.2).length / intervals.length
+}
+
+/** DPI réel : comptes du capteur sur une distance connue (cm). */
+export function measuredDpi(dx: number, dy: number, cm: number): number {
+  return Math.hypot(dx, dy) / (cm / 2.54)
+}
+
+/** Conseil de debounce d'après les clics observés, ou null s'il n'y a pas assez de clics. */
+export function adviseDebounce(all: ButtonStats[], current: number | null): string | null {
+  const presses = all.reduce((n, s) => n + s.presses, 0)
+  const chatters = all.reduce((n, s) => n + s.chatters, 0)
+  if (chatters) {
+    const worst = Math.max(...all.map((s) => s.maxChatterGap ?? 0))
+    const advice = Math.min(LIMITS.debounce.max, Math.ceil(worst) + 2)
+    const already = current !== null && current >= advice
+    return `Rebonds jusqu'à ${Math.round(worst)} ms : règle le debounce à ${advice} ms${advice < LIMITS.debounce.max ? ' ou plus' : ''} (Performance → Capteur).` +
+      (already ? ` Il est déjà à ${current} ms : le contacteur est peut-être usé.` : '')
+  }
+  if (presses < 50) return null
+  if (current !== null && current > 0)
+    return `Aucun rebond sur ${presses} clics : tu peux essayer ${current - 1} ms (actuel ${current} ms) pour des clics plus réactifs, puis refaire le test.`
+  return `Aucun rebond sur ${presses} clics.`
+}
+
+/** Mesure du DPI réel : clic maintenu le long d'une règle, en mouvement brut (pointer lock). */
+function DpiMeter({ expected }: { expected: number | null }) {
+  const [cm, setCm] = useState(10)
+  const [phase, setPhase] = useState<'idle' | 'ready' | 'moving'>('idle')
+  const [raw, setRaw] = useState(true)
+  const [live, setLive] = useState(0)
+  const [results, setResults] = useState<number[]>([])
+  const box = useRef<HTMLDivElement>(null)
+  const acc = useRef({ dx: 0, dy: 0, down: false })
+  const cmRef = useRef(cm)
+  cmRef.current = cm
+
+  const start = async () => {
+    const el = box.current as (HTMLDivElement & { requestPointerLock(o?: { unadjustedMovement?: boolean }): Promise<void> | void }) | null
+    if (!el) return
+    acc.current = { dx: 0, dy: 0, down: false }
+    setLive(0)
+    try {
+      // Mouvement brut : sans la vitesse ni l'accélération du pointeur Windows.
+      await el.requestPointerLock({ unadjustedMovement: true })
+      setRaw(true)
+    } catch {
+      try {
+        await el.requestPointerLock()
+        setRaw(false)
+      } catch {
+        return
+      }
+    }
+    setPhase('ready')
+  }
+
+  useEffect(() => {
+    const locked = () => document.pointerLockElement === box.current
+    const onLock = () => {
+      if (!locked()) {
+        acc.current.down = false
+        setPhase('idle')
+      }
+    }
+    const down = (e: MouseEvent) => {
+      if (!locked() || e.button !== 0) return
+      acc.current = { dx: 0, dy: 0, down: true }
+      setLive(0)
+      setPhase('moving')
+    }
+    const move = (e: MouseEvent) => {
+      if (!locked() || !acc.current.down) return
+      acc.current.dx += e.movementX
+      acc.current.dy += e.movementY
+      setLive(Math.round(Math.hypot(acc.current.dx, acc.current.dy)))
+    }
+    const up = (e: MouseEvent) => {
+      if (!locked() || e.button !== 0 || !acc.current.down) return
+      acc.current.down = false
+      const dpi = measuredDpi(acc.current.dx, acc.current.dy, cmRef.current)
+      if (Math.hypot(acc.current.dx, acc.current.dy) > 50) setResults((r) => [...r, dpi].slice(-5))
+      document.exitPointerLock()
+    }
+    document.addEventListener('pointerlockchange', onLock)
+    document.addEventListener('mousedown', down)
+    document.addEventListener('mousemove', move)
+    document.addEventListener('mouseup', up)
+    return () => {
+      document.removeEventListener('pointerlockchange', onLock)
+      document.removeEventListener('mousedown', down)
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseup', up)
+    }
+  }, [])
+
+  const last = results.at(-1) ?? null
+  const avg = results.length ? results.reduce((a, b) => a + b, 0) / results.length : null
+  const fmt = (v: number) => Math.round(v).toLocaleString('fr-FR')
+  const gap = avg !== null && expected ? ((avg - expected) / expected) * 100 : null
+
+  return (
+    <section className="card" style={{ maxWidth: 1000 }}>
+      <div className="card-head">
+        <h2>DPI réel</h2>
+        <span className="small muted">Vérifie que le capteur donne bien le DPI réglé</span>
+      </div>
+      <div ref={box} className={`dpi-meter ${phase !== 'idle' ? 'active' : ''}`}>
+        {phase === 'idle' ? (
+          <div className="inline" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <label className="small">
+              Distance{' '}
+              <input className="input num" style={{ width: 64, height: 32 }} type="number" min={2} max={50} value={cm} onChange={(e) => setCm(Math.max(2, Math.min(50, e.target.valueAsNumber || 10)))} /> cm
+            </label>
+            <button className="btn inv" onClick={start}>
+              Mesurer
+            </button>
+            <span className="muted small">Pose une règle sur le tapis, puis clique sur « Mesurer ».</span>
+          </div>
+        ) : phase === 'ready' ? (
+          <p>
+            Place la souris au début de la règle, <b>maintiens le clic gauche</b>, glisse-la de <b>{cm} cm</b> en ligne droite, puis relâche.
+            <span className="muted small" style={{ display: 'block' }}>Échap pour annuler.</span>
+          </p>
+        ) : (
+          <p>
+            <span className="big">{live.toLocaleString('fr-FR')}</span> <span className="muted">comptes… relâche à {cm} cm</span>
+          </p>
+        )}
+      </div>
+      {last !== null && (
+        <div className="test-rate" style={{ padding: '0 20px 20px' }}>
+          <div>
+            <div className="muted small">Dernière mesure</div>
+            <div className="big">{fmt(last)} DPI</div>
+          </div>
+          {results.length > 1 && (
+            <div>
+              <div className="muted small">Moyenne ({results.length} essais)</div>
+              <div className="big">{fmt(avg!)} DPI</div>
+            </div>
+          )}
+          {expected && gap !== null && (
+            <div>
+              <div className="muted small">Réglé sur la souris</div>
+              <div className="big">
+                {fmt(expected)} <span className="muted small">({gap > 0 ? '+' : ''}{gap.toFixed(1).replace('.', ',')} %)</span>
+              </div>
+            </div>
+          )}
+          <p className="muted small">
+            Un écart de 2 à 3 % est courant (règle, trajectoire pas tout à fait droite). Fais 3 essais pour une moyenne fiable.
+            {!raw && " Mouvement non brut : laisse la vitesse du pointeur Windows au milieu (10/20) et désactive « Améliorer la précision du pointeur »."}
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default function MouseTester({ dpi = null, debounce = null }: { dpi?: number | null; debounce?: number | null }) {
   const [stats, setStats] = useState<Record<number, ButtonStats>>(() =>
     Object.fromEntries(BUTTONS.map((b) => [b.id, emptyStats()])),
   )
   const [wheel, setWheel] = useState({ up: 0, down: 0, left: 0, right: 0 })
   const [chatterMs, setChatterMs] = useState(DEFAULT_CHATTER_MS)
-  const [rate, setRate] = useState<{ hz: number | null; peak: number | null }>({ hz: null, peak: null })
+  const [rate, setRate] = useState<{ hz: number | null; peak: number | null; regular: number | null }>({ hz: null, peak: null, regular: null })
   const zone = useRef<HTMLDivElement>(null)
   const stamps = useRef<number[]>([])
   const chatterRef = useRef(chatterMs)
@@ -81,7 +256,7 @@ export default function MouseTester() {
   const reset = useCallback(() => {
     setStats(Object.fromEntries(BUTTONS.map((b) => [b.id, emptyStats()])))
     setWheel({ up: 0, down: 0, left: 0, right: 0 })
-    setRate({ hz: null, peak: null })
+    setRate({ hz: null, peak: null, regular: null })
     stamps.current = []
   }, [])
 
@@ -128,7 +303,7 @@ export default function MouseTester() {
     const timer = setInterval(() => {
       const recent = stamps.current.filter((t) => performance.now() - t < 500)
       const hz = estimateRate(recent)
-      setRate((r) => ({ hz, peak: hz && (!r.peak || hz > r.peak) ? hz : r.peak }))
+      setRate((r) => ({ hz, peak: hz && (!r.peak || hz > r.peak) ? hz : r.peak, regular: hz ? regularity(recent) : r.regular }))
     }, 250)
     return () => {
       el.removeEventListener('mousedown', down)
@@ -143,8 +318,11 @@ export default function MouseTester() {
 
   const fmtHz = (hz: number | null) => (hz === null ? '—' : hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 1950 ? 0 : 1)} kHz` : `${Math.round(hz)} Hz`)
 
+  const advice = adviseDebounce(Object.values(stats), debounce !== null && debounce >= 0 ? debounce : null)
+
   return (
-    <section className="card" style={{ maxWidth: 1000 }}>
+    <div className="stack" style={{ maxWidth: 1000 }}>
+    <section className="card">
       <div className="card-head" style={{ borderBottom: 'none' }}>
         <h2>Zone de test</h2>
         <span className="small muted">Clique, fais tourner la molette et bouge la souris ici</span>
@@ -194,12 +372,21 @@ export default function MouseTester() {
             <div className="muted small">Maximum</div>
             <div className="big">{fmtHz(rate.peak)}</div>
           </div>
+          <div>
+            <div className="muted small">
+              Régularité
+              <Hint text="Part des envois arrivés au rythme attendu (à ±20 %). Au-dessus de 90 %, la liaison est stable ; plus bas, rapproche le dongle de la souris (rallonge USB) ou baisse le polling rate." />
+            </div>
+            <div className="big">{rate.regular === null ? '—' : `${Math.round(rate.regular * 100)} %`}</div>
+          </div>
           <p className="muted small">
             Bouge la souris vite et en rond dans cette zone. La mesure dépend du navigateur et de l'écran :
             au-delà de 1000 Hz, Chrome peut plafonner, c'est normal.
           </p>
         </div>
       </div>
+
+      {advice && <div className="tester-advice">{advice}</div>}
 
       <div className="card-foot">
         <label className="muted small" style={{ flex: 1, minWidth: 260, lineHeight: 1.6 }}>
@@ -221,5 +408,7 @@ export default function MouseTester() {
         </button>
       </div>
     </section>
+    <DpiMeter expected={dpi} />
+    </div>
   )
 }

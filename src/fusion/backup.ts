@@ -317,3 +317,128 @@ export async function copyProfile(
   }
   return { snapshot: await mouse.readAll(), applied: changes.length }
 }
+
+// ── Sauvegarde des 6 profils dans un seul fichier ──
+
+export const FULL_FORMAT = 'pulsar-vak/f01-tous-profils'
+
+export interface FullBackup {
+  format: typeof FULL_FORMAT
+  version: number
+  app: string
+  date: string
+  device: string
+  /** Profil actif au moment de la sauvegarde. */
+  active: number
+  /** Noms donnés aux profils dans l'appli (la souris n'en stocke pas). */
+  names: Record<number, string>
+  profiles: Backup[]
+}
+
+export function toFullBackup(snaps: FusionSnapshot[], active: number, names: Record<number, string>, app: string, date = new Date()): FullBackup {
+  return {
+    format: FULL_FORMAT,
+    version: BACKUP_VERSION,
+    app,
+    date: date.toISOString(),
+    device: 'Feinmann F01',
+    active,
+    names: { ...names },
+    profiles: snaps.map((s) => toBackup(s, app, date)),
+  }
+}
+
+export type AnyBackup = { kind: 'one'; backup: Backup } | { kind: 'all'; full: FullBackup }
+
+/** Lit un fichier « Sauvegarder » : un profil ou les 6. */
+export function parseAnyBackup(text: string): AnyBackup {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new BackupError("Ce fichier n'est pas du JSON valide")
+  }
+  if (!isObj(data) || data.format !== FULL_FORMAT) return { kind: 'one', backup: parseBackup(text) }
+  if (data.version !== BACKUP_VERSION) throw new BackupError(`Version de sauvegarde non gérée : ${JSON.stringify(data.version)}`)
+  if (!Array.isArray(data.profiles) || !data.profiles.length) throw new BackupError('Aucun profil dans ce fichier')
+  const profiles = data.profiles.map((p, i) => {
+    try {
+      return parseBackup(JSON.stringify(p))
+    } catch (e) {
+      throw new BackupError(`Profil n° ${i + 1} : ${e instanceof Error ? e.message : String(e)}`)
+    }
+  })
+  if (new Set(profiles.map((p) => p.profile)).size !== profiles.length) throw new BackupError('Le même profil apparaît deux fois')
+  const names: Record<number, string> = {}
+  if (isObj(data.names))
+    for (const [k, v] of Object.entries(data.names)) if (/^[1-6]$/.test(k) && typeof v === 'string' && v.trim()) names[Number(k)] = v.trim().slice(0, 24)
+  return {
+    kind: 'all',
+    full: {
+      format: FULL_FORMAT,
+      version: BACKUP_VERSION,
+      app: typeof data.app === 'string' ? data.app : '',
+      date: typeof data.date === 'string' ? data.date : '',
+      device: typeof data.device === 'string' ? data.device : 'Feinmann F01',
+      active: typeof data.active === 'number' && data.active >= 1 && data.active <= 6 ? data.active : profiles[0].profile,
+      names,
+      profiles,
+    },
+  }
+}
+
+export function fullBackupFileName(b: FullBackup): string {
+  return `pulsar-f01-6-profils-${b.date.slice(0, 19).replace(/[:T]/g, '-')}.json`
+}
+
+/**
+ * Lit les 6 profils : les active un par un (la souris ne lit bien que le
+ * profil actif), puis revient au profil de départ.
+ */
+export async function readAllProfiles(
+  mouse: FeinmannF01,
+  start: number,
+  onStep: (profile: number) => void = () => {},
+): Promise<FusionSnapshot[]> {
+  const snaps: FusionSnapshot[] = []
+  let cur = start
+  try {
+    for (let p = 1; p <= 6; p++) {
+      onStep(p)
+      if (p !== cur) cur = await mouse.switchProfile(p)
+      snaps.push(await mouse.readAll())
+    }
+  } finally {
+    if (cur !== start) await mouse.switchProfile(start).catch(() => {})
+  }
+  return snaps
+}
+
+/**
+ * Restaure plusieurs profils : active chacun, écrit ce qui diffère (avec
+ * vérification), puis revient au profil de départ et relit tout.
+ */
+export async function restoreProfiles(
+  mouse: FeinmannF01,
+  backups: Backup[],
+  start: number,
+  onStep: (text: string) => void = () => {},
+): Promise<{ snapshot: FusionSnapshot; applied: number }> {
+  let applied = 0
+  let cur = start
+  try {
+    for (const b of backups) {
+      onStep(`Profil ${b.profile} : lecture`)
+      if (b.profile !== cur) cur = await mouse.switchProfile(b.profile)
+      const changes = diffBackup(await mouse.readAll(), b)
+      for (const [i, c] of changes.entries()) {
+        onStep(`Profil ${b.profile} : ${i + 1}/${changes.length} ${c.label}`)
+        await c.apply(mouse, b.profile)
+      }
+      applied += changes.length
+    }
+  } finally {
+    if (cur !== start) await mouse.switchProfile(start).catch(() => {})
+  }
+  return { snapshot: await mouse.readAll(), applied }
+}

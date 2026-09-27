@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MouseTester from './MouseTester'
-import { backupFileName, copyProfile, diffBackup, parseBackup, toBackup, type Backup } from './fusion/backup'
+import { backupFileName, copyProfile, diffBackup, fullBackupFileName, parseAnyBackup, readAllProfiles, restoreProfiles, toBackup, toFullBackup, type AnyBackup, type Backup, type FullBackup } from './fusion/backup'
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
@@ -10,7 +10,9 @@ import { decodeConfig } from './protocol/decode'
 import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
-import { desktop, profileFor, type AutoConfig, type FirmwareInfo } from './desktop'
+import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
+import { desktop, profileFor, type AutoConfig, type FirmwareInfo, type UpdateState } from './desktop'
+import { hasEventChannel, parseDongleEvent } from './fusion/events'
 import Games from './ui/Games'
 import Scripts from './ui/Scripts'
 import WindowBar from './ui/WindowBar'
@@ -111,6 +113,22 @@ const store = {
 
 const NAMES_KEY = 'pulsar-vak:noms-profils'
 const CHARGE_RATE_KEY = 'pulsar-vak:vitesse-charge'
+const DISCHARGE_KEY = 'pulsar-vak:decharge'
+const DISCHARGE_RATE_KEY = 'pulsar-vak:vitesse-decharge'
+const loadDischarge = (): DischargePoint[] => {
+  try {
+    const v = JSON.parse(store.get(DISCHARGE_KEY) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+
+/** Autonomie restante (ms) : mesure en cours, sinon vitesse de la dernière décharge. */
+function remainingMs(points: DischargePoint[], level: number): number | null {
+  const rate = dischargeRate(points) ?? (Number(store.get(DISCHARGE_RATE_KEY)) || null)
+  return rate && level >= 0 ? rate * level : null
+}
 const loadNames = (): Record<number, string> => {
   try {
     return JSON.parse(store.get(NAMES_KEY) ?? '{}')
@@ -142,14 +160,16 @@ export default function App() {
   const [dark, setDark] = useState(() => (store.get('pulsar-vak:theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair')) === 'sombre')
   const [batteryAt, setBatteryAt] = useState<number | null>(null)
   const [charge, setCharge] = useState<ChargePoint[]>([])
+  const [discharge, setDischarge] = useState<DischargePoint[]>(loadDischarge)
   const [firmware, setFirmware] = useState<FirmwareInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
   const [writing, setWriting] = useState(false)
   const [names, setNames] = useState(loadNames)
-  const [modal, setModal] = useState<'rename' | 'copy' | 'restore' | null>(null)
+  const [modal, setModal] = useState<'rename' | 'copy' | 'restore' | 'save' | null>(null)
   const [autoConfig, setAutoConfig] = useState<AutoConfig | null>(null)
   const [foreground, setForeground] = useState('')
+  const [update, setUpdate] = useState<UpdateState | null>(null)
 
   useEffect(() => {
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
@@ -291,6 +311,21 @@ export default function App() {
     }
   }
 
+  const saveAllBackup = async () => {
+    if (!fusion) return
+    setWriting(true)
+    try {
+      const snaps = await readAllProfiles(fusion.mouse, fusion.snap.activeProfile, (p) => setToast({ kind: 'busy', text: `Lecture du profil ${p}/6…` }))
+      const b = toFullBackup(snaps, fusion.snap.activeProfile, names, `pulsar-vak ${__APP_VERSION__}`)
+      download(fullBackupFileName(b), b)
+      setToast({ kind: 'ok', text: `6 profils sauvegardés dans ${fullBackupFileName(b)}` })
+    } catch (e) {
+      setToast({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setWriting(false)
+    }
+  }
+
   // La vue suit toujours l'état lu de la souris.
   useEffect(() => {
     if (fusion) setView(fromFusion(fusion.snap, fusion.device.productName, fusion.device.productId, fusion.demo))
@@ -322,6 +357,16 @@ export default function App() {
           if (rate) store.set(CHARGE_RATE_KEY, String(Math.round(rate)))
           return next
         })
+        // Sur batterie : autonomie mesurée d'une session à l'autre (gardée si l'appli redémarre).
+        if (battery && !battery.charging && battery.level >= 0)
+          setDischarge((d) => {
+            const next = addDischarge(d, Date.now(), battery.level)
+            if (next === d) return d
+            store.set(DISCHARGE_KEY, JSON.stringify(next))
+            const rate = dischargeRate(next)
+            if (rate && dischargeSpan(next) >= 3) store.set(DISCHARGE_RATE_KEY, String(Math.round(rate)))
+            return next
+          })
       } catch {
         // souris en veille : on réessaiera au prochain tour
       } finally {
@@ -357,19 +402,77 @@ export default function App() {
     }
   }, [])
 
+  // Mise à jour disponible (vérifiée par l'application de bureau) : rappel sous la version.
+  useEffect(() => {
+    if (!desktop) return
+    desktop.update.get().then(setUpdate)
+    return desktop.update.onChange(setUpdate)
+  }, [])
+
+  // Palier DPI changé sur la souris (bouton DPI) : le dongle l'envoie de lui-même
+  // sur son interface « souris ». On suit le palier actif et on l'affiche à l'écran.
+  const fusionDevice = fusion && !fusion.demo ? fusion.device : null
+  useEffect(() => {
+    if (!fusionDevice || !('hid' in navigator)) return
+    let dev: HIDDevice | null = null
+    let openedHere = false
+    let logged = false
+    const onReport = (e: HIDInputReportEvent) => {
+      const ev = parseDongleEvent(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength))
+      if (ev?.kind !== 'dpi') return
+      const f = fusionRef.current
+      if (!f || f.demo) return
+      if (!logged) addLog('info', `Événement du dongle : palier ${ev.stage} (${ev.dpi} DPI)`)
+      logged = true
+      const stages = f.snap.dpi.stages
+      if (ev.stage < 1 || ev.stage > stages.length) return
+      setFusion((x) => (x && x.mouse === f.mouse ? { ...x, snap: { ...x.snap, dpi: { ...x.snap.dpi, active: ev.stage } } } : x))
+      desktop?.osd({ kind: 'dpi', dpi: ev.dpi, stage: ev.stage, count: stages.length, color: stages[ev.stage - 1]?.color ?? null })
+    }
+    ;(async () => {
+      const all = await navigator.hid.getDevices()
+      dev = all.find((d) => d !== (fusionDevice as unknown) && d.vendorId === fusionDevice.vendorId && d.productId === fusionDevice.productId && hasEventChannel(d)) ?? null
+      if (!dev) return
+      if (!dev.opened) {
+        await dev.open()
+        openedHere = true
+      }
+      dev.addEventListener('inputreport', onReport)
+    })().catch((e) => addLog('info', `Événements DPI indisponibles : ${e instanceof Error ? e.message : String(e)}`))
+    return () => {
+      dev?.removeEventListener('inputreport', onReport)
+      if (openedHere) dev?.close().catch(() => {})
+    }
+  }, [fusionDevice, addLog])
+
   const saveAutoConfig = async (c: AutoConfig) => {
     setAutoConfig(c)
     setAutoConfig(await desktop!.setConfig(c))
   }
 
+  const bat = fusion?.snap.battery
+  const remaining = bat && !bat.charging && bat.level >= 0 ? remainingMs(discharge, bat.level) : null
+  const remainingText = remaining === null ? null : formatRemaining(remaining)
   useEffect(() => {
     desktop?.setStatus({
       profile: fusion && !fusion.demo ? fusion.snap.activeProfile : 0,
       battery: fusion && !fusion.demo ? fusion.snap.battery?.level ?? null : null,
       charging: !!fusion?.snap.battery?.charging,
+      remaining: fusion && !fusion.demo ? remainingText : null,
       names,
     })
-  }, [fusion, names])
+  }, [fusion, names, remainingText])
+
+  // Changement de profil (jeu, zone de notification, onglets) : bulle à l'écran.
+  const shownProfile = useRef<{ mouse: FeinmannF01 | null; profile: number }>({ mouse: null, profile: 0 })
+  const activeProfileNow = fusion && !fusion.demo ? fusion.snap.activeProfile : 0
+  useEffect(() => {
+    const prev = shownProfile.current
+    shownProfile.current = { mouse: fusionMouse ?? null, profile: activeProfileNow }
+    // Pas à la connexion : seulement quand le profil change ensuite.
+    if (!activeProfileNow || prev.mouse !== fusionMouse || prev.profile === activeProfileNow) return
+    desktop?.osd({ kind: 'profile', profile: activeProfileNow, name: names[activeProfileNow]?.trim() || `Profil ${activeProfileNow}` })
+  }, [fusionMouse, activeProfileNow])
 
   // SetMouseDPITableIndex d'un script Lua : palier actif du profil en cours.
   useEffect(
@@ -517,7 +620,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} charge={charge} />
+        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
@@ -545,6 +648,11 @@ export default function App() {
           <button className="btn tall inv" disabled={!supported || busy} onClick={connect}>
             {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
           </button>
+          {update?.available && (
+            <button className="btn update-btn" onClick={() => desktop?.update.install()}>
+              Mise à jour {update.version ? `v${update.version} ` : ''}disponible
+            </button>
+          )}
           <div className="version">
             <span className="logo">
               PULSAR<span>/</span>VAK
@@ -583,7 +691,7 @@ export default function App() {
             <button className="btn tall" disabled={locked || ro} onClick={() => setModal('restore')} title={ro ? 'Active « Modifier » pour restaurer' : undefined}>
               Restaurer…
             </button>
-            <button className="btn accent" disabled={locked} onClick={saveBackup}>
+            <button className="btn accent" disabled={locked} onClick={() => setModal('save')}>
               Sauvegarder
             </button>
           </div>
@@ -662,7 +770,7 @@ export default function App() {
           />
         )}
 
-        {section === 'tester' && <MouseTester />}
+        {section === 'tester' && <MouseTester dpi={snap && !fusion?.demo ? snap.dpi.stages[snap.dpi.active - 1]?.x ?? null : null} debounce={snap && !fusion?.demo ? snap.debounceMs : null} />}
       </main>
 
       {toast && (
@@ -696,10 +804,39 @@ export default function App() {
           }}
         />
       )}
+      {modal === 'save' && fusion && snap && (
+        <Modal title="Sauvegarder" onClose={() => setModal(null)} footer={<button className="btn ghost" onClick={() => setModal(null)}>Annuler</button>}>
+          <p>Enregistre les réglages dans un fichier, à garder ou à partager. « Restaurer… » les réapplique.</p>
+          <div className="save-choices">
+            <button className="btn tall" onClick={() => { setModal(null); saveBackup() }}>
+              <b>Ce profil</b>
+              <span className="muted small">« {nameOf(snap.activeProfile)} », immédiat</span>
+            </button>
+            <button className="btn tall" onClick={() => { setModal(null); saveAllBackup() }}>
+              <b>Les 6 profils</b>
+              <span className="muted small">avec leurs noms, environ 30 s</span>
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === 'restore' && fusion && snap && (
         <RestoreModal
           snap={snap}
+          nameOf={nameOf}
           onClose={() => setModal(null)}
+          onApplyAll={async (full) => {
+            setModal(null)
+            const ok = await apply(
+              `Restauration de ${full.profiles.length} profils`,
+              async () => (await restoreProfiles(fusion.mouse, full.profiles, snap.activeProfile, (text) => setToast({ kind: 'busy', text: `Restauration · ${text}` }))).snapshot,
+              (_s, v) => v,
+            )
+            if (ok && Object.keys(full.names).length) {
+              const next = { ...names, ...full.names }
+              setNames(next)
+              store.set(NAMES_KEY, JSON.stringify(next))
+            }
+          }}
           onApply={async (b) => {
             setModal(null)
             const changes = diffBackup(snap, b)
@@ -723,7 +860,7 @@ export default function App() {
   )
 }
 
-function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[] }) {
+function DeviceCard({ view, snap, batteryAt, now, busy, charge, remaining }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null }) {
   if (!view)
     return (
       <div className="device-card">
@@ -759,7 +896,7 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge }: { view: MouseV
                 {bat.level >= 100 ? 'Chargée' : 'En charge'}
               </span>
             ) : (
-              'Sur batterie'
+              <>Sur batterie{remaining && ` · ~${remaining} restantes`}</>
             )}
             {bat.charging && bat.level < 100 && (() => {
               const eta = chargeEta(charge, bat.level)
@@ -878,20 +1015,31 @@ function CopyModal({ active, nameOf, onClose, onCopy }: { active: number; nameOf
   )
 }
 
-function RestoreModal({ snap, onClose, onApply }: { snap: FusionSnapshot; onClose: () => void; onApply: (b: Backup) => void }) {
-  const [backup, setBackup] = useState<Backup | null>(null)
+function RestoreModal({ snap, nameOf, onClose, onApply, onApplyAll }: {
+  snap: FusionSnapshot
+  nameOf: (p: number) => string
+  onClose: () => void
+  onApply: (b: Backup) => void
+  onApplyAll: (f: FullBackup) => void
+}) {
+  const [file, setFile] = useState<AnyBackup | null>(null)
+  const [pick, setPick] = useState<'all' | number>('all')
   const [error, setError] = useState<string | null>(null)
+  const backup = file?.kind === 'one' ? file.backup : file?.kind === 'all' && pick !== 'all' ? file.full.profiles.find((p) => p.profile === pick) ?? null : null
+  const all = file?.kind === 'all' && pick === 'all' ? file.full : null
   const changes = backup ? diffBackup(snap, backup) : []
-  const load = async (file: File | undefined) => {
-    setBackup(null)
+  const load = async (f: File | undefined) => {
+    setFile(null)
+    setPick('all')
     setError(null)
-    if (!file) return
+    if (!f) return
     try {
-      setBackup(parseBackup(await file.text()))
+      setFile(parseAnyBackup(await f.text()))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
   }
+  const fileName = (p: number) => (file?.kind === 'all' && file.full.names[p]) || `Profil ${p}`
   return (
     <Modal
       title="Restaurer une sauvegarde"
@@ -899,21 +1047,50 @@ function RestoreModal({ snap, onClose, onApply }: { snap: FusionSnapshot; onClos
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>Annuler</button>
-          <button className="btn inv" disabled={!changes.length} onClick={() => backup && onApply(backup)}>
-            {changes.length ? `Appliquer ${changes.length} changement${changes.length > 1 ? 's' : ''}` : 'Appliquer'}
-          </button>
+          {all ? (
+            <button className="btn inv" onClick={() => onApplyAll(all)}>
+              Restaurer les {all.profiles.length} profils
+            </button>
+          ) : (
+            <button className="btn inv" disabled={!changes.length} onClick={() => backup && onApply(backup)}>
+              {changes.length ? `Appliquer ${changes.length} changement${changes.length > 1 ? 's' : ''}` : 'Appliquer'}
+            </button>
+          )}
         </>
       }
     >
-      <p>Choisis un fichier créé par « Sauvegarder ». Seul ce qui diffère de la souris sera écrit, puis vérifié.</p>
+      <p>Choisis un fichier créé par « Sauvegarder » (un profil ou les 6). Seul ce qui diffère de la souris sera écrit, puis vérifié.</p>
       <input type="file" accept=".json,application/json" onChange={(e) => load(e.target.files?.[0])} />
       {error && <p style={{ color: 'var(--bad)' }}>{error}</p>}
-      {backup && (
+      {file?.kind === 'all' && (
         <>
           <p className="small muted">
-            Sauvegarde du {new Date(backup.date).toLocaleString('fr-FR')} (profil {backup.profile})
-            {backup.profile !== snap.activeProfile && `, appliquée au profil actif (${snap.activeProfile})`}.
+            Sauvegarde de {file.full.profiles.length} profils du {new Date(file.full.date).toLocaleString('fr-FR')}.
           </p>
+          <Select value={pick} onChange={(v) => setPick(v === 'all' ? 'all' : Number(v))} minWidth={320} label="Que restaurer">
+            <option value="all">Tous les profils, avec leurs noms</option>
+            {file.full.profiles.map((p) => (
+              <option key={p.profile} value={p.profile}>
+                {fileName(p.profile)} → profil actif ({nameOf(snap.activeProfile)})
+              </option>
+            ))}
+          </Select>
+          {all && (
+            <p className="small muted">
+              Chaque profil est activé à son tour pour écrire ce qui diffère, puis la souris revient sur « {nameOf(snap.activeProfile)} ». Compte environ
+              10 s par profil.
+            </p>
+          )}
+        </>
+      )}
+      {backup && (
+        <>
+          {file?.kind === 'one' && (
+            <p className="small muted">
+              Sauvegarde du {new Date(backup.date).toLocaleString('fr-FR')} (profil {backup.profile})
+              {backup.profile !== snap.activeProfile && `, appliquée au profil actif (${snap.activeProfile})`}.
+            </p>
+          )}
           {changes.length === 0 ? (
             <p style={{ color: 'var(--ok)' }}>Identique aux réglages actuels : rien à faire.</p>
           ) : (

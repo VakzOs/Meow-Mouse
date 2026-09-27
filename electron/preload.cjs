@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
     openFusion2: () => ipcRenderer.invoke('firmware:openFusion2'),
   },
   onEmergencyReset: on('emergency-reset'),
+  osd: (p) => ipcRenderer.send('osd', p),
+  update: {
+    get: () => ipcRenderer.invoke('update:get'),
+    install: () => ipcRenderer.send('update:install'),
+    onChange: on('update-state'),
+  },
   window: {
     minimize: () => ipcRenderer.send('win:minimize'),
     toggleMaximize: () => ipcRenderer.send('win:maximize'),

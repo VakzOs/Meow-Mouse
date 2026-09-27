@@ -18,7 +18,10 @@ relue pour vérification. Tant que ce mode n'est pas activé, rien n'est écrit.
 **Sauvegarde / restauration** : « Sauvegarder les réglages » télécharge un
 fichier JSON (format `pulsar-vak/f01-profil`, version 1). « Restaurer » (mode
 Modifier) le valide, affiche les différences avec la souris, puis n'écrit que
-ce qui change : réglages, LED, couleurs et boutons.
+ce qui change : réglages, LED, couleurs et boutons. « Les 6 profils » lit
+chaque profil à tour de rôle (format `pulsar-vak/f01-tous-profils`, noms
+compris) ; à la restauration, on choisit tous les profils ou un seul, appliqué
+au profil actif.
 
 **Boutons** : réaffectation des 5 boutons + bouton DPI (souris, DPI ±/boucle,
 molette, profil, multimédia, double-clic, désactivé, raccourci clavier capturé
@@ -72,7 +75,8 @@ installation).
 **Mises à jour** (application) : l'installateur retient le dossier du dépôt
 et le commit de sa construction (`electron/build-info.json`). Menu de la zone
 de notification « Rechercher une mise à jour » (et vérification automatique
-toutes les 6 h, notification si du nouveau est sur `main`) ; « Mettre à
+20 s après le lancement puis toutes les 6 h : notification, et bouton
+« Mise à jour disponible » sous la version dans l'appli) ; « Mettre à
 jour » lance `construire-windows.bat --installer`, qui récupère le code,
 reconstruit, installe sans question et relance l'appli.
 
@@ -88,13 +92,23 @@ qui n'est pas compris est signalé. Code : `src/importers/`.
 **Alertes batterie** (application) : notification Windows quand la batterie
 passe sous 20 %, puis sous 10 % (réarmée par la charge).
 
+**Batterie** : estimation de la fin de charge (« 100 % dans ~X min ») et de
+l'autonomie sur batterie (« ~31 h restantes »), mesurées sur la montée ou la
+baisse des pourcentages ; la dernière vitesse connue sert dès le branchement
+ou le lancement.
+
+**Affichage à l'écran** (application) : bulle en bas de l'écran quand le
+palier DPI change (événement envoyé par le dongle, `src/fusion/events.ts`) ou
+que le profil change (jeu, zone de notification). Désactivable dans « Jeux »
+ou le menu de la zone de notification. Invisible en plein écran exclusif.
+
 **Interface** : barre latérale (souris, batterie, sections), onglets des 6
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 
 **Testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
 boutons, crans de molette, détection des doubles-clics parasites (seuil
-réglable, 10 ms par défaut : un rebond de contacteur, pas un double-clic volontaire) et mesure de la fréquence réelle en mouvement.
+réglable, 10 ms par défaut : un rebond de contacteur, pas un double-clic volontaire), debounce conseillé d'après les clics, mesure de la fréquence réelle et de sa régularité en mouvement, et mesure du DPI réel sur une distance connue (mouvement brut, sans l'accélération Windows).
 
 Deux protocoles, choisis automatiquement :
 

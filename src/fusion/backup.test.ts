@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BackupError, copyProfile, diffBackup, parseBackup, toBackup } from './backup'
+import { BackupError, copyProfile, diffBackup, parseAnyBackup, parseBackup, readAllProfiles, restoreProfiles, toBackup, toFullBackup } from './backup'
 import { FeinmannF01 } from './device'
 import { MockFeinmannDongle } from './mock'
 
@@ -200,5 +200,44 @@ describe('profils', () => {
     expect(dev.profiles[4].lod).toBe(8)
     expect(steps[0]).toBe('Passage au profil 4')
     await expect(copyProfile(m, snapshot, 4)).rejects.toThrow('identiques')
+  })
+
+  it('sauvegarde les 6 profils, revient au profil de départ et les restaure', async () => {
+    const { m, dev } = writableMouse()
+    m.profileSettleMs = 0
+    await m.switchProfile(3)
+    await m.setPolling(4000)
+    const steps: number[] = []
+    const snaps = await readAllProfiles(m, 3, (p) => steps.push(p))
+    expect(steps).toEqual([1, 2, 3, 4, 5, 6])
+    expect(snaps.map((s) => s.activeProfile)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(snaps[2].pollingHz).toBe(4000)
+    expect(dev.profile).toBe(3)
+
+    const text = JSON.stringify(toFullBackup(snaps, 3, { 2: 'Wardogs' }, 't'))
+    const parsed = parseAnyBackup(text)
+    if (parsed.kind !== 'all') throw new Error('attendu : 6 profils')
+    expect(parsed.full.names).toEqual({ 2: 'Wardogs' })
+    expect(parsed.full.profiles).toHaveLength(6)
+
+    // On dérègle deux profils, puis on restaure tout.
+    await m.setPolling(500)
+    await m.switchProfile(5)
+    await m.setPolling(125)
+    const { snapshot, applied } = await restoreProfiles(m, parsed.full.profiles, 5)
+    expect(applied).toBe(2)
+    expect(snapshot.activeProfile).toBe(5)
+    expect(dev.profiles[3].polling).toBe(0x20) // 4000 Hz
+    expect(dev.profiles[5].polling).toBe(0x08) // 1000 Hz
+    expect(snapshot.pollingHz).toBe(1000)
+  })
+
+  it('lit aussi un fichier d’un seul profil, refuse un fichier abîmé', async () => {
+    const { m } = writableMouse()
+    const one = toBackup(await m.readAll(), 't')
+    expect(parseAnyBackup(JSON.stringify(one)).kind).toBe('one')
+    const full = toFullBackup([await m.readAll()], 1, {}, 't')
+    full.profiles[0].settings.pollingHz = 1234
+    expect(() => parseAnyBackup(JSON.stringify(full))).toThrow('Profil n° 1')
   })
 })

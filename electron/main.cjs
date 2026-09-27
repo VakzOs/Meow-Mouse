@@ -4,7 +4,7 @@
 //   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
 //   - le programme au premier plan est surveillé pour changer de profil selon le jeu ;
 //   - lancement possible au démarrage de Windows (caché).
-const { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron')
 const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,6 +13,7 @@ const { ScriptHost } = require('./lua/scripts.cjs')
 const { batteryAlert } = require('./battery.cjs')
 const { readBuildInfo, checkUpdate, startUpdate } = require('./update.cjs')
 const { dongleVersion, findFusion2 } = require('./firmware.cjs')
+const { OSD_HTML, OSD_SIZE } = require('./osd.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -25,12 +26,12 @@ if (!app.requestSingleInstanceLock()) app.quit()
 let win = null
 let tray = null
 let quitting = false
-let status = { profile: 0, battery: null, charging: false, names: {} }
+let status = { profile: 0, battery: null, charging: false, remaining: null, names: {} }
 
 // ── Réglages du bureau (profils par jeu, démarrage) ──
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [] }
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true }
 
 function readConfig() {
   try {
@@ -44,6 +45,7 @@ function readConfig() {
 function writeConfig(c) {
   const clean = {
     enabled: !!c.enabled,
+    osd: c.osd !== false,
     defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
     rules: (Array.isArray(c.rules) ? c.rules : [])
       .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
@@ -161,6 +163,7 @@ async function runUpdateCheck(manual) {
     checking = false
   }
   updateTray()
+  win?.webContents.send('update-state', updateState())
   if (update.error) {
     if (manual) dialog.showMessageBox({ type: 'warning', title: 'PULSAR/VAK', message: 'Mise à jour', detail: update.error })
     return
@@ -179,6 +182,10 @@ async function runUpdateCheck(manual) {
   })
   n.on('click', askUpdate)
   n.show()
+}
+
+function updateState() {
+  return { available: !!update?.available, version: update?.version ?? null, behind: update?.behind ?? 0 }
 }
 
 async function askUpdate() {
@@ -201,6 +208,45 @@ async function askUpdate() {
   } catch (e) {
     dialog.showMessageBox({ type: 'error', title: 'PULSAR/VAK', message: 'Mise à jour impossible', detail: e.message })
   }
+}
+
+// ── Affichage à l'écran : palier DPI et profil, en bas de l'écran ──
+
+let osd = null
+let osdTimer = null
+
+function showOsd(payload) {
+  if (!readConfig().osd) return
+  // Inutile quand on regarde déjà l'appli.
+  if (win && win.isVisible() && win.isFocused()) return
+  if (!osd || osd.isDestroyed()) {
+    osd = new BrowserWindow({
+      ...OSD_SIZE,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    })
+    osd.setAlwaysOnTop(true, 'screen-saver')
+    osd.setIgnoreMouseEvents(true)
+    osd.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(OSD_HTML))
+  }
+  // Écran où se trouve le curseur, centré en bas au-dessus de la barre des tâches.
+  const { workArea: a } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  osd.setBounds({ ...OSD_SIZE, x: Math.round(a.x + (a.width - OSD_SIZE.width) / 2), y: Math.round(a.y + a.height - OSD_SIZE.height - 64) })
+  const run = () => osd?.webContents.executeJavaScript(`show(${JSON.stringify(payload)})`).catch(() => {})
+  if (osd.webContents.isLoading()) osd.webContents.once('did-finish-load', run)
+  else run()
+  osd.showInactive()
+  clearTimeout(osdTimer)
+  osdTimer = setTimeout(() => osd?.hide(), 1800)
 }
 
 // ── Fenêtre et zone de notification ──
@@ -266,7 +312,7 @@ const profileName = (p) => status.names?.[p] || `Profil ${p}`
 function updateTray() {
   if (!tray) return
   const cfg = readConfig()
-  const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' (en charge)' : ''}`
+  const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' (en charge)' : status.remaining ? ` (~${status.remaining})` : ''}`
   tray.setToolTip(`PULSAR/VAK${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -294,6 +340,15 @@ function updateTray() {
         type: 'checkbox',
         checked: autoStartEnabled(),
         click: (item) => setAutoStart(item.checked),
+      },
+      {
+        label: 'Afficher le DPI et le profil à l\'écran',
+        type: 'checkbox',
+        checked: cfg.osd,
+        click: (item) => {
+          const c = writeConfig({ ...readConfig(), osd: item.checked })
+          win?.webContents.send('config', c)
+        },
       },
       { type: 'separator' },
       update?.available
@@ -373,6 +428,9 @@ app.whenReady().then(() => {
   ipcMain.on('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
   ipcMain.on('win:close', () => win?.close()) // cache dans la zone de notification
   ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
+  ipcMain.on('osd', (_e, p) => showOsd(p))
+  ipcMain.handle('update:get', () => updateState())
+  ipcMain.on('update:install', () => (update?.available ? askUpdate() : runUpdateCheck(true)))
   scripts = new ScriptHost({
     dir: path.join(app.getPath('userData'), 'scripts'),
     send: (channel, payload) => win?.webContents.send(channel, payload),
@@ -405,9 +463,9 @@ app.whenReady().then(() => {
     if (Notification.isSupported()) new Notification({ title: 'PULSAR/VAK', body: "Remise des boutons d'usine en cours…", icon: iconPath() }).show()
   })) console.warn(`Raccourci ${EMERGENCY} déjà pris par une autre application`)
 
-  // Vérification automatique : 1 min après le lancement, puis toutes les 6 h.
+  // Vérification automatique : 20 s après le lancement, puis toutes les 6 h.
   if (app.isPackaged && buildInfo?.commit) {
-    setTimeout(() => runUpdateCheck(false), 60_000)
+    setTimeout(() => runUpdateCheck(false), 20_000)
     setInterval(() => runUpdateCheck(false), 6 * 3600_000)
   }
 })
@@ -417,6 +475,7 @@ app.on('before-quit', () => {
   globalShortcut.unregisterAll()
   watcher?.kill()
   scripts?.dispose()
+  osd?.destroy()
 })
 app.on('window-all-closed', () => {
   // Rien : l'appli reste dans la zone de notification.

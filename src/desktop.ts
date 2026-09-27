@@ -14,6 +14,18 @@ export interface AutoConfig {
   /** Profil hors jeu (0 = ne rien changer). */
   defaultProfile: number
   rules: GameRule[]
+  /** Bulle à l'écran au changement de palier DPI ou de profil. */
+  osd?: boolean
+}
+
+export type OsdPayload =
+  | { kind: 'dpi'; dpi: number; stage: number; count: number; color: string | null }
+  | { kind: 'profile'; profile: number; name: string }
+
+export interface UpdateState {
+  available: boolean
+  version: string | null
+  behind: number
 }
 
 export interface OpenWindow {
@@ -79,12 +91,14 @@ export interface DesktopApi {
   getForeground(): Promise<string>
   getAutoStart(): Promise<boolean>
   setAutoStart(on: boolean): Promise<void>
-  setStatus(s: { profile?: number; battery?: number | null; charging?: boolean; names?: Record<number, string> }): void
+  setStatus(s: { profile?: number; battery?: number | null; charging?: boolean; remaining?: string | null; names?: Record<number, string> }): void
   onForeground(cb: (exe: string) => void): () => void
   onTrayProfile(cb: (profile: number) => void): () => void
   onConfig(cb: (c: AutoConfig) => void): () => void
   /** Ctrl + Alt + Maj + R : remise d'usine d'urgence des boutons. */
   onEmergencyReset(cb: () => void): () => void
+  osd(p: OsdPayload): void
+  update: { get(): Promise<UpdateState>; install(): void; onChange(cb: (s: UpdateState) => void): () => void }
 }
 
 export const desktop: DesktopApi | undefined = (globalThis as { pulsarDesktop?: DesktopApi }).pulsarDesktop
