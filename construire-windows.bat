@@ -15,13 +15,13 @@ if not "%PV_COPY%"=="1" (
 cd /d "%PV_REPO%"
 where node >nul 2>nul || (echo Node.js manque : installe la version LTS depuis https://nodejs.org puis relance. & pause & exit /b 1)
 where git >nul 2>nul && (echo Mise a jour du code... & git pull || goto err)
-rem Dependances deja installees pour ce package-lock.json : on ne refait pas npm ci
-rem (evite de retelecharger Electron a chaque mise a jour).
-if exist "node_modules\.pulsar-vak-lock.json" fc /b package-lock.json "node_modules\.pulsar-vak-lock.json" >nul 2>nul && (echo Dependances deja a jour. & goto build)
+rem Dependances deja installees (meme package-lock.json, hors numero de version) :
+rem on ne refait pas npm ci, qui retelechargerait Electron a chaque mise a jour.
+node tools\deps-state.cjs check && (echo Dependances deja a jour. & goto build)
 echo Installation des dependances (quelques minutes la premiere fois)...
 echo Electron (environ 110 Mo) se telecharge ensuite sans afficher de progression : patiente.
 call npm ci --no-audit --no-fund || goto err
-copy /y package-lock.json "node_modules\.pulsar-vak-lock.json" >nul
+node tools\deps-state.cjs save
 :build
 echo Construction de l'installateur...
 call npm run dist:win || goto err
@@ -44,7 +44,7 @@ timeout /t 3 >nul
 exit /b 0
 :err
 rem Au prochain lancement, npm ci repart de zero (dependances peut-etre abimees).
-del "%PV_REPO%node_modules\.pulsar-vak-lock.json" >nul 2>nul
+del "%PV_REPO%node_modules\.pulsar-vak-deps" >nul 2>nul
 echo.
 echo Echec : copie le message ci-dessus et envoie-le a Claude.
 pause
