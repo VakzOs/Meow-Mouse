@@ -116,8 +116,8 @@ l'assistant C# (`input-helper.cs`, `PvMag`), mise à jour à chaque
 rafraîchissement de l'écran et ouverte directement par son crochet souris
 (latence minimale) ; **Capture** (secours) = capture de l'écran recadrée dans
 une fenêtre exclue de la capture, 30 à 165 images/s (`electron/zoom.cjs`,
-`zoom.html`). Par défaut seulement quand un jeu de la liste est au premier
-plan. Plein écran fenêtré uniquement ; certains anti-triches ou tournois
+`zoom.html`). Par défaut seulement dans les jeux où « Utiliser SCOPE/VAK dans
+ce jeu » est coché (section Jeux, interrupteur rouge par jeu). Plein écran fenêtré uniquement ; certains anti-triches ou tournois
 interdisent les loupes.
 
 **Raccourcis des profils** (application, section « Jeux ») : une combinaison

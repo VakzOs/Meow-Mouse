@@ -7,6 +7,8 @@ export interface GameRule {
   /** Nom du programme, sans « .exe » (ex. « League of Legends »). */
   exe: string
   profile: number
+  /** SCOPE/VAK utilisable dans ce jeu. */
+  scope?: boolean
 }
 
 export interface AutoConfig {
