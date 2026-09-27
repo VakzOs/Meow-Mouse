@@ -14,6 +14,7 @@ const { batteryAlert } = require('./battery.cjs')
 const { readBuildInfo, checkUpdate, startUpdate } = require('./update.cjs')
 const { dongleVersion, findFusion2 } = require('./firmware.cjs')
 const { OSD_HTML, OSD_SIZE } = require('./osd.cjs')
+const { ZoomOverlay, cleanZoom } = require('./zoom.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -27,13 +28,15 @@ let win = null
 let tray = null
 let quitting = false
 let status = { profile: 0, battery: null, charging: false, remaining: null, names: {} }
+/** Loupe à l'écran (type Scope X), voir zoom.cjs. */
+let zoom = null
 
 // ── Réglages du bureau (profils par jeu, démarrage) ──
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
 const DEFAULT_HOTKEYS = [1, 2, 3, 4, 5, 6].map((p) => `CommandOrControl+Alt+${p}`)
 const BATTERY_ALERTS = ['bubble', 'notification', 'off']
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble' }
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble', zoom: cleanZoom({}) }
 
 function readConfig() {
   try {
@@ -49,6 +52,7 @@ function writeConfig(c) {
     enabled: !!c.enabled,
     osd: c.osd !== false,
     batteryAlert: BATTERY_ALERTS.includes(c.batteryAlert) ? c.batteryAlert : 'bubble',
+    zoom: cleanZoom(c.zoom),
     hotkeys: c.hotkeys !== false,
     // Même validation que normalizeHotkeys (src/hotkeys.ts) : 6 raccourcis, '' = aucun.
     hotkeyKeys: Array.isArray(c.hotkeyKeys)
@@ -62,6 +66,7 @@ function writeConfig(c) {
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
   fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
   if (app.isReady()) applyHotkeys(clean)
+  zoom?.configure(clean.zoom)
   return clean
 }
 
@@ -93,6 +98,12 @@ function applyHotkeys(cfg = readConfig()) {
     else hotkeysFailed.push(p)
   })
   if (hotkeysFailed.length) console.warn(`Raccourcis indisponibles (profils ${hotkeysFailed.join(', ')})`)
+}
+
+/** Le programme au premier plan est-il un jeu de la liste (section Jeux) ? */
+function isGame() {
+  const n = foreground.trim().replace(/\.exe$/i, '').toLowerCase()
+  return !!n && readConfig().rules.some((r) => r.exe.toLowerCase() === n)
 }
 
 // ── Programme au premier plan (PowerShell, sans module natif) ──
@@ -135,6 +146,7 @@ function startWatcher() {
       buf = buf.slice(i + 1)
       foreground = name
       win?.webContents.send('foreground', name)
+      zoom?.refresh() // la loupe ne capture l'écran qu'en jeu (si « seulement en jeu »)
     }
   })
   watcher.on('exit', () => {
@@ -520,7 +532,11 @@ app.whenReady().then(() => {
     dir: path.join(app.getPath('userData'), 'scripts'),
     send: (channel, payload) => win?.webContents.send(channel, payload),
     onDpi: (index) => win?.webContents.send('script-dpi', index),
+    onButton: (button, down) => zoom?.onButton(button, down),
   })
+  zoom = new ZoomOverlay({ isGame, keepHelper: (on) => scripts.keepHelper(on), log: (m) => console.warn(m) })
+  zoom.configure(readConfig().zoom)
+  ipcMain.on('zoom:test', () => zoom.test())
   ipcMain.handle('scripts:get', () => scripts.getAll())
   ipcMain.handle('scripts:save', (_e, p, cfg) => scripts.save(p, cfg))
   ipcMain.handle('scripts:restart', () => scripts.restart())
@@ -561,6 +577,7 @@ app.on('before-quit', () => {
   globalShortcut.unregisterAll()
   watcher?.kill()
   scripts?.dispose()
+  zoom?.dispose()
   osd?.destroy()
 })
 app.on('window-all-closed', () => {

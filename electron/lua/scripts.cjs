@@ -15,12 +15,16 @@ const MAX_LOG = 500
 
 class ScriptHost {
   /**
-   * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void }} o
+   * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void, onButton?: (button: string, down: boolean) => void }} o
    */
-  constructor({ dir, send, onDpi }) {
+  constructor({ dir, send, onDpi, onButton = () => {} }) {
     this.dir = dir
     this.send = send
     this.onDpi = onDpi
+    /** Boutons physiques de la souris (loupe), même sans script en cours. */
+    this.onButton = onButton
+    /** L'assistant reste lancé sans script (la loupe écoute les boutons). */
+    this.helperWanted = false
     this.profile = 0
     this.worker = null
     this.port = null
@@ -126,9 +130,15 @@ class ScriptHost {
       this.helperReady = false
       if (!this.stopping) {
         this.log('error', `Assistant Windows arrêté (code ${code}), relance dans 5 s`)
-        setTimeout(() => this.worker && this.ensureHelper(), 5000)
+        setTimeout(() => (this.worker || this.helperWanted) && this.ensureHelper(), 5000)
       }
     })
+  }
+
+  /** Garde l'assistant lancé même sans script (boutons pour la loupe). */
+  keepHelper(on) {
+    this.helperWanted = on
+    if (on) this.ensureHelper()
   }
 
   helperSend(line) {
@@ -143,6 +153,7 @@ class ScriptHost {
       return
     }
     const [kind, a, b, c] = line.split(' ')
+    if (kind === 'D' || kind === 'U') this.onButton(a, kind === 'D')
     if ((kind === 'D' || kind === 'U') && this.ctrl && BTN[a]) {
       Atomics.store(this.ctrl, BTN[a], kind === 'D' ? 1 : 0)
       if (a === 'L' && !this.primary) return
