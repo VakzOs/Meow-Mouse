@@ -411,6 +411,15 @@ export function Hint({ text }: { text: string }) {
   )
 }
 
+/** « SCRIPT/VAK » dans la police du logo, slash vert. */
+export function ScriptName() {
+  return (
+    <span className="logo">
+      SCRIPT<span className="slash-green">/</span>VAK
+    </span>
+  )
+}
+
 /** « CROSS/VAK » dans la police du logo, slash jaune. */
 export function CrossName() {
   return (

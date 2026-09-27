@@ -1,24 +1,30 @@
-// Gestion des scripts Lua (processus principal) : un script par profil de la
-// souris, lancé quand ce profil devient actif (comme les profils G HUB).
+// SCRIPT/VAK (processus principal) : plusieurs scripts Lua par profil de la
+// souris, un seul actif, lancé quand ce profil devient actif (comme les profils
+// G HUB). Changement de script à chaud par raccourcis globaux.
 // Relie le worker Lua, l'assistant Windows (input-helper.cs) et l'interface.
 const { Worker, MessageChannel } = require('node:worker_threads')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
+// Raccourcis globaux : seulement dans Electron (absents quand le module est testé sous Node).
+const { globalShortcut } = (() => {
+  const e = require('electron')
+  return typeof e === 'object' && e ? e : {}
+})()
 const { EVENT_BUTTONS } = require('./engine.cjs')
 const { hidToKey } = require('./keys.cjs')
+const { BLOCKABLE, PROFILES, cleanLibrary, cleanProfile, migrate, nextScript } = require('./library.cjs')
 
 const BTN = { L: 4, R: 5, M: 6, X1: 7, X2: 8 }
-const BLOCKABLE = ['R', 'M', 'X1', 'X2']
-const PROFILES = [1, 2, 3, 4, 5, 6]
 const MAX_LOG = 500
+const MAX_CODE = 200_000
 
 class ScriptHost {
   /**
    * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void,
    *   onButton?: (button: string, down: boolean) => void, onHelperReady?: () => void, onZoom?: (shown: boolean) => void }} o
    */
-  constructor({ dir, send, onDpi, onButton = () => {}, onHelperReady = () => {}, onZoom = () => {} }) {
+  constructor({ dir, send, onDpi, onButton = () => {}, onHelperReady = () => {}, onZoom = () => {}, onSwitch = () => {} }) {
     this.dir = dir
     this.send = send
     this.onDpi = onDpi
@@ -28,6 +34,11 @@ class ScriptHost {
     this.onHelperReady = onHelperReady
     /** Loupe native ouverte / fermée par l'assistant. */
     this.onZoom = onZoom
+    /** Script changé ou scripts (dés)activés par raccourci : bulle à l'écran. */
+    this.onSwitch = onSwitch
+    /** Raccourcis globaux enregistrés, et ceux déjà pris par une autre appli. */
+    this.keysRegistered = []
+    this.keysFailed = []
     /** L'assistant reste lancé sans script (la loupe écoute les boutons). */
     this.helperWanted = false
     this.profile = 0
@@ -55,42 +66,150 @@ class ScriptHost {
   settingsFile() {
     return path.join(this.dir, 'scripts.json')
   }
-  codeFile(p) {
-    return path.join(this.dir, `profil-${p}.lua`)
+  codeFile(p, id) {
+    return path.join(this.dir, `profil-${p}-${id}.lua`)
   }
-  readSettings() {
+  readCode(p, id) {
     try {
-      return JSON.parse(fs.readFileSync(this.settingsFile(), 'utf8'))
+      return fs.readFileSync(this.codeFile(p, id), 'utf8')
     } catch {
-      return {}
+      return ''
     }
   }
+  /** Bibliothèque (version 2) ; l'ancien format « un script par profil » est converti au premier accès. */
+  library() {
+    if (this.lib) return this.lib
+    let raw = {}
+    try {
+      raw = JSON.parse(fs.readFileSync(this.settingsFile(), 'utf8'))
+    } catch {
+      // pas encore de scripts
+    }
+    const oldCode = (p) => {
+      try {
+        return fs.readFileSync(path.join(this.dir, `profil-${p}.lua`), 'utf8')
+      } catch {
+        return ''
+      }
+    }
+    const { lib, codes } = migrate(raw, oldCode)
+    for (const c of codes) fs.writeFileSync(this.codeFile(c.p, c.id), c.code)
+    this.lib = lib
+    if (raw.version !== 2) this.writeLibrary()
+    return lib
+  }
+  writeLibrary() {
+    fs.writeFileSync(this.settingsFile(), JSON.stringify(this.lib, null, 2))
+  }
+  /** Script actif d'un profil : { enabled, block, code, name, id } (enabled faux s'il n'y en a pas). */
   profileConfig(p) {
-    const s = this.readSettings()[p] ?? {}
-    let code = ''
-    try {
-      code = fs.readFileSync(this.codeFile(p), 'utf8')
-    } catch {
-      // pas encore de script
-    }
-    return { enabled: !!s.enabled, block: (s.block ?? []).filter((b) => BLOCKABLE.includes(b)), code }
+    const prof = this.library().profiles[p] ?? { enabled: false, active: null, scripts: [] }
+    const s = prof.scripts.find((x) => x.id === prof.active)
+    if (!s) return { enabled: false, block: [], code: '', name: '', id: null }
+    return { enabled: prof.enabled, block: s.block, code: this.readCode(p, s.id), name: s.name, id: s.id }
+  }
+  /** Profil complet pour l'interface : scripts avec leur code. */
+  profileView(p) {
+    const prof = this.library().profiles[p]
+    return { ...prof, scripts: prof.scripts.map((s) => ({ ...s, code: this.readCode(p, s.id) })) }
   }
   getAll() {
+    const lib = this.library()
     return {
-      profiles: Object.fromEntries(PROFILES.map((p) => [p, this.profileConfig(p)])),
+      profiles: Object.fromEntries(PROFILES.map((p) => [p, this.profileView(p)])),
+      keys: lib.keys,
+      keysFailed: this.keysFailed,
       status: this.status,
       log: this.logLines,
       windows: process.platform === 'win32',
     }
   }
-  save(p, cfg) {
+  /** Enregistre un profil (scripts, codes, actif) ; relance si c'est le profil en cours. */
+  saveProfile(p, cfg) {
     if (!PROFILES.includes(p)) throw new Error('Profil invalide')
-    const all = this.readSettings()
-    all[p] = { enabled: !!cfg.enabled, block: (cfg.block ?? []).filter((b) => BLOCKABLE.includes(b)) }
-    fs.writeFileSync(this.settingsFile(), JSON.stringify(all, null, 2))
-    fs.writeFileSync(this.codeFile(p), String(cfg.code ?? ''))
+    const lib = this.library()
+    const before = new Set(lib.profiles[p].scripts.map((s) => s.id))
+    const clean = cleanProfile(cfg)
+    const codes = new Map((Array.isArray(cfg?.scripts) ? cfg.scripts : []).map((s) => [s?.id, String(s?.code ?? '').slice(0, MAX_CODE)]))
+    this.lib = cleanLibrary({ ...lib, profiles: { ...lib.profiles, [p]: clean } })
+    for (const s of this.lib.profiles[p].scripts) fs.writeFileSync(this.codeFile(p, s.id), codes.get(s.id) ?? this.readCode(p, s.id))
+    for (const id of before) if (!this.lib.profiles[p].scripts.some((s) => s.id === id)) fs.rmSync(this.codeFile(p, id), { force: true })
+    this.writeLibrary()
+    this.registerKeys()
     if (p === this.profile) this.restart()
-    return this.profileConfig(p)
+    this.sendLibrary()
+    return this.profileView(p)
+  }
+  setKeys(keys) {
+    this.lib = cleanLibrary({ ...this.library(), keys })
+    this.writeLibrary()
+    this.registerKeys()
+    this.sendLibrary()
+    return this.lib.keys
+  }
+  sendLibrary() {
+    this.send('script-library', { profiles: Object.fromEntries(PROFILES.map((p) => [p, this.library().profiles[p]])), keysFailed: this.keysFailed })
+  }
+
+  // ── Raccourcis globaux : un par script, script suivant, activer/désactiver ──
+
+  registerKeys() {
+    if (!globalShortcut) return
+    for (const k of this.keysRegistered) globalShortcut.unregister(k)
+    this.keysRegistered = []
+    this.keysFailed = []
+    if (this.keysPaused) return
+    const lib = this.library()
+    const add = (key, fn) => {
+      if (!key) return
+      let ok = false
+      try {
+        ok = globalShortcut.register(key, fn)
+      } catch {
+        ok = false
+      }
+      if (ok) this.keysRegistered.push(key)
+      else this.keysFailed.push(key)
+    }
+    for (const p of PROFILES) for (const s of lib.profiles[p].scripts) add(s.key, () => this.activate(p, s.id))
+    add(lib.keys.cycle, () => this.cycle())
+    add(lib.keys.toggle, () => this.toggle())
+  }
+  /** Pendant la saisie d'un raccourci dans l'appli. */
+  pauseKeys(on) {
+    this.keysPaused = !!on
+    this.registerKeys()
+  }
+
+  /** Rend un script actif dans son profil (relance si c'est le profil en cours). */
+  activate(p, id) {
+    const lib = this.library()
+    const prof = lib.profiles[p]
+    const s = prof?.scripts.find((x) => x.id === id)
+    if (!s) return
+    const changed = prof.active !== id
+    prof.active = id
+    this.writeLibrary()
+    this.sendLibrary()
+    this.onSwitch({ kind: 'script', name: s.name, on: prof.enabled, profile: p, current: p === this.profile })
+    if (changed && p === this.profile) this.restart()
+  }
+  /** Script suivant du profil en cours. */
+  cycle() {
+    const prof = this.library().profiles[this.profile]
+    const id = prof && nextScript(prof)
+    if (id) this.activate(this.profile, id)
+  }
+  /** Active ou désactive les scripts du profil en cours. */
+  toggle() {
+    const prof = this.library().profiles[this.profile]
+    if (!prof || !prof.scripts.length) return
+    prof.enabled = !prof.enabled
+    this.writeLibrary()
+    this.sendLibrary()
+    const s = prof.scripts.find((x) => x.id === prof.active)
+    this.onSwitch({ kind: 'script', name: s?.name ?? '', on: prof.enabled, profile: this.profile, current: true })
+    this.restart()
   }
 
   // ── Journal et état ──
@@ -220,7 +339,7 @@ class ScriptHost {
     if (!PROFILES.includes(p)) return
     const cfg = this.profileConfig(p)
     if (!cfg.enabled || !cfg.code.trim()) {
-      this.setStatus({ running: false, error: null })
+      this.setStatus({ running: false, error: null, scriptId: cfg.id, scriptName: cfg.name })
       return
     }
     this.ensureHelper()
@@ -229,12 +348,12 @@ class ScriptHost {
     const { port1, port2 } = new MessageChannel()
     this.port = port1
     const w = new Worker(path.join(__dirname, 'worker.cjs'), {
-      workerData: { ctrl: this.ctrl, port: port2, code: cfg.code, name: `profil-${p}.lua` },
+      workerData: { ctrl: this.ctrl, port: port2, code: cfg.code, name: `${cfg.name}.lua` },
       transferList: [port2],
     })
     this.worker = w
-    this.setStatus({ running: true, error: null })
-    this.log('info', `Script du profil ${p} lancé`)
+    this.setStatus({ running: true, error: null, scriptId: cfg.id, scriptName: cfg.name })
+    this.log('info', `Script « ${cfg.name} » (profil ${p}) lancé`)
     if (this.helperReady) this.helperSend(`b ${cfg.block.join(',') || '-'}`)
     w.on('message', (m) => this.onWorker(w, m))
     w.on('error', (e) => {
@@ -320,7 +439,7 @@ class ScriptHost {
     this.held.clear()
     this.helperSend('b -')
     this.helperSend('sr')
-    this.log('info', `Script du profil ${this.profile} arrêté`)
+    this.log('info', `Script « ${this.status.scriptName ?? ''} » (profil ${this.profile}) arrêté`)
     this.setStatus({ running: false })
   }
 
@@ -394,6 +513,7 @@ class ScriptHost {
 
   async dispose() {
     this.stopping = true
+    for (const k of this.keysRegistered) globalShortcut?.unregister(k)
     await this.serial(() => this.stop())
     this.helper?.kill()
   }

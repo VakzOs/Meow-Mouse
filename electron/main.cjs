@@ -301,7 +301,11 @@ let lastOsd = { key: '', at: 0 }
 function showOsd(payload, { force = false, ms = 1800 } = {}) {
   if (!force && !readConfig().osd) return
   // Même bulle déjà affichée à l'instant (demande, puis confirmation par la souris) : on ne la relance pas.
-  const key = payload.kind === 'profile' ? `profil:${payload.profile}` : payload.kind === 'battery' ? `batterie:${payload.level}` : `dpi:${payload.stage}:${payload.dpi}`
+  const key =
+    payload.kind === 'profile' ? `profil:${payload.profile}`
+    : payload.kind === 'battery' ? `batterie:${payload.level}`
+    : payload.kind === 'script' ? `script:${payload.name}:${payload.on}:${Date.now()}` // chaque changement se voit
+    : `dpi:${payload.stage}:${payload.dpi}`
   const now = Date.now()
   if (key === lastOsd.key && now - lastOsd.at < 5000) return
   lastOsd = { key, at: now }
@@ -533,7 +537,11 @@ app.whenReady().then(() => {
     showBatteryAlert(status.battery ?? 18, (status.battery ?? 18) < 10)
   })
   // Pendant la saisie d'un raccourci dans l'appli : ne pas changer de profil.
-  ipcMain.on('hotkeys:pause', (_e, on) => (on ? clearHotkeys() : applyHotkeys()))
+  ipcMain.on('hotkeys:pause', (_e, on) => {
+    if (on) clearHotkeys()
+    else applyHotkeys()
+    scripts?.pauseKeys(on) // raccourcis des scripts aussi
+  })
   ipcMain.handle('update:get', () => updateState())
   ipcMain.on('update:install', () => (update?.available ? askUpdate() : runUpdateCheck(true)))
   scripts = new ScriptHost({
@@ -543,6 +551,7 @@ app.whenReady().then(() => {
     onButton: (button, down) => zoom?.onButton(button, down),
     onHelperReady: () => zoom?.sendNative(),
     onZoom: (on) => zoom?.onNativeShown(on),
+    onSwitch: (info) => showOsd({ kind: 'script', name: info.name, on: info.on }),
   })
   zoom = new ZoomOverlay({
     isGame: isScopeGame,
@@ -557,7 +566,10 @@ app.whenReady().then(() => {
   cross.configure(readConfig().cross)
   ipcMain.on('cross:test', () => cross.test())
   ipcMain.handle('scripts:get', () => scripts.getAll())
-  ipcMain.handle('scripts:save', (_e, p, cfg) => scripts.save(p, cfg))
+  ipcMain.handle('scripts:saveProfile', (_e, p, cfg) => scripts.saveProfile(p, cfg))
+  ipcMain.handle('scripts:setKeys', (_e, keys) => scripts.setKeys(keys))
+  ipcMain.handle('scripts:activate', (_e, p, id) => scripts.activate(p, id))
+  scripts.registerKeys()
   ipcMain.handle('scripts:restart', () => scripts.restart())
   ipcMain.handle('scripts:clear', () => scripts.clearLog())
   ipcMain.on('scripts:macros', (_e, list) => scripts.setMacros(list))

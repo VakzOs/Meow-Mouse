@@ -14,6 +14,7 @@ import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type Disch
 import { desktop, profileFor, type AutoConfig, type FirmwareInfo, type UpdateState } from './desktop'
 import { hasEventChannel, parseDongleEvent } from './fusion/events'
 import { CHANGELOG, compareVersions, releasesSince, type Release } from './changelog'
+import { normalizeHotkeys } from './hotkeys'
 import { addSample, parseHistory, type Sample } from './batteryHistory'
 import BatteryChart from './ui/BatteryChart'
 import Games from './ui/Games'
@@ -40,14 +41,14 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
-  { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
+  { id: 'scripts', label: 'SCRIPT/VAK', icon: ICONS.scripts, subtitle: 'Scripts Lua compatibles Logitech : plusieurs par profil, changés à la volée.' },
   { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'cross', label: 'CROSS/VAK', icon: ICONS.cross, subtitle: 'Réticule : un viseur au centre de l’écran en jeu.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
 /** Couleur du slash de chaque outil : rouge pour SCOPE/VAK, jaune pour CROSS/VAK. */
-const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow' }
+const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow', SCRIPT: 'slash-green' }
 
 /** Nom affiché d'un outil (« SCOPE/VAK », « CROSS/VAK ») : police du logo, slash coloré. */
 function Label({ text }: { text: string }) {
@@ -771,7 +772,7 @@ export default function App() {
         </div>
       </aside>
 
-      <svg className={`bg-slash ${section === 'zoom' ? 'red' : section === 'cross' ? 'yellow' : ''}`} viewBox="0 0 240 260" aria-hidden="true">
+      <svg className={`bg-slash ${section === 'zoom' ? 'red' : section === 'cross' ? 'yellow' : section === 'scripts' ? 'green' : ''}`} viewBox="0 0 240 260" aria-hidden="true">
         <path d="M168 0h52L72 260H20z" />
       </svg>
       <main className="main" ref={mainRef}>
@@ -860,7 +861,13 @@ export default function App() {
               </section>
             )}
             {section === 'games' && autoConfig && <Games config={autoConfig} onChange={saveAutoConfig} foreground={foreground} activeProfile={snap.activeProfile} nameOf={nameOf} />}
-            {section === 'scripts' && <Scripts profile={snap.activeProfile} nameOf={nameOf} />}
+            {section === 'scripts' && (
+              <Scripts
+                profile={snap.activeProfile}
+                nameOf={nameOf}
+                reservedKeys={[...(autoConfig?.hotkeys !== false ? normalizeHotkeys(autoConfig?.hotkeyKeys) : []), autoConfig?.zoom?.key ?? ''].filter(Boolean)}
+              />
+            )}
             {section === 'macros' && <Macros key={fusion.snap.activeProfile + (fusion.demo ? 'd' : 'r')} mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
           </>
         )}

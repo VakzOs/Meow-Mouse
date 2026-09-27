@@ -43,7 +43,10 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   },
   scripts: {
     get: () => ipcRenderer.invoke('scripts:get'),
-    save: (profile, cfg) => ipcRenderer.invoke('scripts:save', profile, cfg),
+    saveProfile: (profile, cfg) => ipcRenderer.invoke('scripts:saveProfile', profile, cfg),
+    setKeys: (keys) => ipcRenderer.invoke('scripts:setKeys', keys),
+    activate: (profile, id) => ipcRenderer.invoke('scripts:activate', profile, id),
+    onLibrary: on('script-library'),
     restart: () => ipcRenderer.invoke('scripts:restart'),
     clear: () => ipcRenderer.invoke('scripts:clear'),
     setMacros: (list) => ipcRenderer.send('scripts:macros', list),
