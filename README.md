@@ -157,9 +157,9 @@ JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 **TEST/VAK — testeur de souris** (onglet dédié, sans connexion) : appuis et
 durée des 5 boutons, doubles-clics parasites (seuil réglable, 10 ms par
 défaut), debounce conseillé ; molette avec détection des crans à contresens ;
-**fréquence réelle mesurée par Windows** (application : Raw Input dans
-l'assistant C#, jusqu'à 8000 Hz, avec maximum, gigue et régularité) et par le
-navigateur ; graphique de la fréquence sur 30 s ; zone de tracé (chaque
+**mesure précise** de la fréquence (souris capturée 5 s en mouvement brut,
+jusqu'à 8000 Hz, avec maximum, gigue et régularité ; la mesure en arrière-plan
+est inutilisable car Windows 11 la limite à ~125 Hz) et mesure du navigateur ; graphique de la fréquence sur 30 s ; zone de tracé (chaque
 rapport de la souris) ; DPI réel sur une distance connue ; rapport texte
 exportable.
 
