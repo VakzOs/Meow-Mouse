@@ -407,3 +407,5 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 /* SCOPE/VAK : accent rouge (bulles d'aide, interrupteurs, curseurs) sur sa page. */
 .scope { --accent: #e5484d; --accent-text: #d93b41; }
 .theme.dark .scope { --accent-text: #ff6b6b; }
+.scope-game { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); cursor: pointer; width: fit-content; }
+.scope-game .sw { transform: scale(0.85); transform-origin: left center; margin-right: -4px; }

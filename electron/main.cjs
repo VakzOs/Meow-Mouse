@@ -61,7 +61,7 @@ function writeConfig(c) {
     defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
     rules: (Array.isArray(c.rules) ? c.rules : [])
       .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
-      .map((r) => ({ exe: r.exe.trim().replace(/\.exe$/i, ''), profile: r.profile })),
+      .map((r) => ({ exe: r.exe.trim().replace(/\.exe$/i, ''), profile: r.profile, scope: !!r.scope })),
   }
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
   fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
@@ -100,10 +100,10 @@ function applyHotkeys(cfg = readConfig()) {
   if (hotkeysFailed.length) console.warn(`Raccourcis indisponibles (profils ${hotkeysFailed.join(', ')})`)
 }
 
-/** Le programme au premier plan est-il un jeu de la liste (section Jeux) ? */
-function isGame() {
+/** Le programme au premier plan est-il un jeu où SCOPE/VAK est coché (section Jeux) ? */
+function isScopeGame() {
   const n = foreground.trim().replace(/\.exe$/i, '').toLowerCase()
-  return !!n && readConfig().rules.some((r) => r.exe.toLowerCase() === n)
+  return !!n && readConfig().rules.some((r) => r.scope && r.exe.toLowerCase() === n)
 }
 
 // ── Programme au premier plan (PowerShell, sans module natif) ──
@@ -537,7 +537,7 @@ app.whenReady().then(() => {
     onZoom: (on) => zoom?.onNativeShown(on),
   })
   zoom = new ZoomOverlay({
-    isGame,
+    isGame: isScopeGame,
     helper: { keep: (on) => scripts.keepHelper(on), send: (l) => scripts.helperSend(l), ready: () => scripts.helperReady },
     log: (m) => console.warn(m),
   })

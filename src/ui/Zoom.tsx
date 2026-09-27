@@ -45,6 +45,7 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
   }, [capturing])
 
   const off = !z.enabled
+  const chosen = config.rules.filter((r) => r.scope).map((r) => r.exe)
   const keyTrigger = z.trigger === 'key'
 
   return (
@@ -90,10 +91,17 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
         )}
         <div className="row">
           <span>
-            Seulement en jeu
-            <Hint text="La loupe ne marche que lorsqu'un jeu de la liste (section Jeux) est au premier plan : un clic droit sur le bureau ne l'ouvre pas, et l'écran n'est capturé qu'en jeu." />
+            Seulement dans les jeux choisis
+            <Hint text="La loupe ne marche que dans les jeux où « Utiliser SCOPE/VAK dans ce jeu » est coché (section Jeux) : un clic droit ailleurs ne l'ouvre pas. Décoché : partout." />
+            {z.onlyGames && (
+              <span className="muted small" style={{ display: 'block' }}>
+                {chosen.length
+                  ? chosen.join(', ')
+                  : 'Aucun jeu choisi : coche « Utiliser SCOPE/VAK dans ce jeu » dans la section Jeux.'}
+              </span>
+            )}
           </span>
-          <input className="sw" type="checkbox" aria-label="Seulement en jeu" disabled={off} checked={z.onlyGames} onChange={(e) => set({ onlyGames: e.target.checked })} />
+          <input className="sw" type="checkbox" aria-label="Seulement dans les jeux choisis" disabled={off} checked={z.onlyGames} onChange={(e) => set({ onlyGames: e.target.checked })} />
         </div>
       </section>
 

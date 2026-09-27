@@ -114,6 +114,19 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
             <span>
               {r.exe}
               {r.exe.toLowerCase() === foreground.toLowerCase() && <span className="tag" style={{ marginLeft: 8 }}>au premier plan</span>}
+              {config.zoom?.enabled && (
+                <label className="scope scope-game">
+                  <input
+                    className="sw"
+                    type="checkbox"
+                    checked={!!r.scope}
+                    onChange={(e) => onChange({ ...config, rules: config.rules.map((x, j) => (j === i ? { ...x, scope: e.target.checked } : x)) })}
+                  />
+                  <span>
+                    Utiliser SCOPE<span className="slash-red">/</span>VAK dans ce jeu
+                  </span>
+                </label>
+              )}
             </span>
             <div className="inline">
               <Select
