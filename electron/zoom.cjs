@@ -41,7 +41,7 @@ function cleanZoom(z) {
     size: Math.round(clamp(c.size, 120, 800, ZOOM_DEFAULT.size)),
     shape: c.shape === 'square' ? 'square' : 'circle',
     border: c.border !== false,
-    fps: [30, 60, 120, 144].includes(c.fps) ? c.fps : ZOOM_DEFAULT.fps,
+    fps: [30, 60, 120, 144, 165].includes(c.fps) ? c.fps : ZOOM_DEFAULT.fps,
     onlyGames: c.onlyGames !== false,
   }
 }

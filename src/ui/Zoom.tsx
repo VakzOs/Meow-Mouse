@@ -133,8 +133,8 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
           />
         </div>
         <div className="row">
-          <span>Contour bleu</span>
-          <input className="sw" type="checkbox" aria-label="Contour bleu" disabled={off} checked={z.border} onChange={(e) => set({ border: e.target.checked })} />
+          <span>Contour rouge</span>
+          <input className="sw" type="checkbox" aria-label="Contour rouge" disabled={off} checked={z.border} onChange={(e) => set({ border: e.target.checked })} />
         </div>
         <div className="row">
           <span>
@@ -144,7 +144,7 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
           <Segmented
             label="Images par seconde"
             className="inline"
-            options={[30, 60, 120, 144].map((f) => ({ value: f as ZoomConfig['fps'], label: String(f) }))}
+            options={[30, 60, 120, 144, 165].map((f) => ({ value: f as ZoomConfig['fps'], label: String(f) }))}
             value={z.fps}
             disabled={off}
             onPick={(v) => set({ fps: v })}

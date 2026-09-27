@@ -39,7 +39,7 @@ export interface ZoomConfig {
   size: number
   shape: 'circle' | 'square'
   border: boolean
-  fps: 30 | 60 | 120 | 144
+  fps: 30 | 60 | 120 | 144 | 165
   /** Seulement quand un jeu de la liste (section Jeux) est au premier plan. */
   onlyGames: boolean
 }
