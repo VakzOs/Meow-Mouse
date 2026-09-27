@@ -173,6 +173,8 @@ export default function App() {
   const [autoConfig, setAutoConfig] = useState<AutoConfig | null>(null)
   const [foreground, setForeground] = useState('')
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  /** Qualité du signal sans fil (0-100), envoyée par le dongle environ une fois par seconde. */
+  const [signal, setSignal] = useState<{ percent: number; at: number } | null>(null)
 
   useEffect(() => {
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
@@ -422,6 +424,7 @@ export default function App() {
     let logged = false
     const onReport = (e: HIDInputReportEvent) => {
       const ev = parseDongleEvent(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength))
+      if (ev?.kind === 'signal') return setSignal({ percent: Math.min(100, ev.percent), at: Date.now() })
       if (ev?.kind !== 'dpi') return
       const f = fusionRef.current
       if (!f || f.demo) return
@@ -443,6 +446,7 @@ export default function App() {
       dev.addEventListener('inputreport', onReport)
     })().catch((e) => addLog('info', `Événements DPI indisponibles : ${e instanceof Error ? e.message : String(e)}`))
     return () => {
+      setSignal(null)
       dev?.removeEventListener('inputreport', onReport)
       if (openedHere) dev?.close().catch(() => {})
     }
@@ -646,7 +650,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} />
+        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} signal={signal && now - signal.at < 5000 ? signal.percent : null} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
@@ -886,7 +890,7 @@ export default function App() {
   )
 }
 
-function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaining }: { view: MouseView | null; snap?: FusionSnapshot; battery?: FusionSnapshot['battery']; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null }) {
+function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaining, signal }: { view: MouseView | null; snap?: FusionSnapshot; battery?: FusionSnapshot['battery']; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null; signal: number | null }) {
   if (!view)
     return (
       <div className="device-card">
@@ -942,7 +946,24 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
       ) : (
         <span className="muted" style={{ fontSize: 11 }}>Batterie non lue</span>
       )}
+      {signal !== null && (
+        <span className={`signal ${signal < 50 ? 'weak' : ''}`} title="Qualité de la liaison sans fil entre la souris et le dongle. Faible : rapproche le dongle (rallonge USB).">
+          <SignalBars percent={signal} />
+          Signal {signal} %
+        </span>
+      )}
     </div>
+  )
+}
+
+function SignalBars({ percent }: { percent: number }) {
+  const on = Math.max(1, Math.ceil(percent / 25))
+  return (
+    <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} x={i * 3.7} y={9 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" fill="currentColor" opacity={i < on ? 1 : 0.25} />
+      ))}
+    </svg>
   )
 }
 

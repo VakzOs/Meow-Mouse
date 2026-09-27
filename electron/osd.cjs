@@ -20,10 +20,15 @@ const OSD_HTML = `<!doctype html>
   .unit { font-size: 14px; font-weight: 600; color: #a8a8a2; margin-left: -8px; }
   .sub { font-size: 13px; color: #a8a8a2; white-space: nowrap; }
   .sub:empty { display: none; }
+  .batt { display: none; width: 26px; height: 14px; flex: none; }
+  .batt.on { display: block; }
+  .low .main { color: #f5b041; }
+  .critical .main { color: #ff6b5e; }
 </style></head><body>
 <div class="pill" id="p">
   <svg viewBox="0 0 240 260"><path d="M168 0h52L72 260H20z"/></svg>
   <span class="dot" id="dot" hidden></span>
+  <svg class="batt" id="batt" viewBox="0 0 26 14" style="fill:none;stroke:#a8a8a2;stroke-width:1.5"><rect x="1" y="1" width="21" height="12" rx="2.5"/><path d="M24.5 5v4"/><rect id="lvl" x="3.5" y="3.5" width="4" height="7" rx="1" style="stroke:none"/></svg>
   <span class="main" id="main"></span><span class="unit" id="unit"></span>
   <span class="sub" id="sub"></span>
 </div>
@@ -31,12 +36,21 @@ const OSD_HTML = `<!doctype html>
   const $ = (id) => document.getElementById(id)
   window.show = (p) => {
     const dpi = p.kind === 'dpi'
+    const bat = p.kind === 'battery'
+    const el = $('p')
     $('dot').hidden = !(dpi && p.color)
     if (dpi && p.color) $('dot').style.background = p.color
-    $('main').textContent = dpi ? String(p.dpi) : String(p.name)
+    $('batt').classList.toggle('on', bat)
+    if (bat) {
+      $('lvl').setAttribute('width', String(Math.max(1.5, (16 * p.level) / 100)))
+      $('lvl').style.fill = p.critical ? '#ff6b5e' : '#f5b041'
+    }
+    $('main').textContent = dpi ? String(p.dpi) : bat ? p.level + ' %' : String(p.name)
     $('unit').textContent = dpi ? 'DPI' : ''
-    $('sub').textContent = dpi ? '' : 'profil ' + p.profile
-    const el = $('p')
+    $('sub').textContent = dpi ? '' : bat ? (p.critical ? 'batterie très faible' : 'batterie faible') : 'profil ' + p.profile
+    el.classList.toggle('low', bat && !p.critical)
+    el.classList.toggle('critical', bat && !!p.critical)
+    el.style.animationDuration = (p.ms || 1800) + 'ms'
     el.classList.remove('on')
     void el.offsetWidth // relance l'animation
     el.classList.add('on')
