@@ -102,6 +102,11 @@ palier DPI change (événement envoyé par le dongle, `src/fusion/events.ts`) ou
 que le profil change (jeu, zone de notification). Désactivable dans « Jeux »
 ou le menu de la zone de notification. Invisible en plein écran exclusif.
 
+**Raccourcis des profils** (application) : Ctrl + Alt + Maj + 1 à 6 active
+le profil correspondant, même fenêtre fermée ou en jeu (raccourcis globaux
+Windows). Pas Ctrl + Alt seul : sur un clavier AZERTY c'est AltGr (# { [ |).
+Désactivables dans « Jeux » ou le menu de la zone de notification.
+
 **Interface** : barre latérale (souris, batterie, sections), onglets des 6
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).

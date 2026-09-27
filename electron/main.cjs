@@ -31,7 +31,7 @@ let status = { profile: 0, battery: null, charging: false, remaining: null, name
 // ── Réglages du bureau (profils par jeu, démarrage) ──
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true }
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true }
 
 function readConfig() {
   try {
@@ -46,6 +46,7 @@ function writeConfig(c) {
   const clean = {
     enabled: !!c.enabled,
     osd: c.osd !== false,
+    hotkeys: c.hotkeys !== false,
     defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
     rules: (Array.isArray(c.rules) ? c.rules : [])
       .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
@@ -53,7 +54,25 @@ function writeConfig(c) {
   }
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
   fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
+  if (app.isReady()) applyHotkeys(clean)
   return clean
+}
+
+// ── Raccourcis globaux des profils : Ctrl + Alt + Maj + 1 à 6 ──
+// Pas Ctrl + Alt seul : sur un clavier AZERTY c'est AltGr, qui tape # { [ | …
+
+const hotkey = (p) => `CommandOrControl+Alt+Shift+${p}`
+let hotkeysFailed = []
+
+function applyHotkeys(cfg = readConfig()) {
+  for (let p = 1; p <= 6; p++) if (globalShortcut.isRegistered(hotkey(p))) globalShortcut.unregister(hotkey(p))
+  hotkeysFailed = []
+  if (!cfg.hotkeys) return
+  for (let p = 1; p <= 6; p++) {
+    // Même chemin que le menu de la zone de notification.
+    if (!globalShortcut.register(hotkey(p), () => win?.webContents.send('tray-profile', p))) hotkeysFailed.push(p)
+  }
+  if (hotkeysFailed.length) console.warn(`Raccourcis déjà pris par une autre application : ${hotkeysFailed.map(hotkey).join(', ')}`)
 }
 
 // ── Programme au premier plan (PowerShell, sans module natif) ──
@@ -342,6 +361,15 @@ function updateTray() {
         click: (item) => setAutoStart(item.checked),
       },
       {
+        label: 'Raccourcis des profils (Ctrl+Alt+Maj+1 à 6)',
+        type: 'checkbox',
+        checked: cfg.hotkeys,
+        click: (item) => {
+          const c = writeConfig({ ...readConfig(), hotkeys: item.checked })
+          win?.webContents.send('config', c)
+        },
+      },
+      {
         label: 'Afficher le DPI et le profil à l\'écran',
         type: 'checkbox',
         checked: cfg.osd,
@@ -429,6 +457,7 @@ app.whenReady().then(() => {
   ipcMain.on('win:close', () => win?.close()) // cache dans la zone de notification
   ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
   ipcMain.on('osd', (_e, p) => showOsd(p))
+  ipcMain.handle('hotkeys:failed', () => hotkeysFailed)
   ipcMain.handle('update:get', () => updateState())
   ipcMain.on('update:install', () => (update?.available ? askUpdate() : runUpdateCheck(true)))
   scripts = new ScriptHost({
@@ -462,6 +491,7 @@ app.whenReady().then(() => {
     win?.webContents.send('emergency-reset')
     if (Notification.isSupported()) new Notification({ title: 'PULSAR/VAK', body: "Remise des boutons d'usine en cours…", icon: iconPath() }).show()
   })) console.warn(`Raccourci ${EMERGENCY} déjà pris par une autre application`)
+  applyHotkeys()
 
   // Vérification automatique : 20 s après le lancement, puis toutes les 6 h.
   if (app.isPackaged && buildInfo?.commit) {

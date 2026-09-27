@@ -16,6 +16,8 @@ export interface AutoConfig {
   rules: GameRule[]
   /** Bulle à l'écran au changement de palier DPI ou de profil. */
   osd?: boolean
+  /** Raccourcis globaux Ctrl + Alt + Maj + 1 à 6 pour changer de profil. */
+  hotkeys?: boolean
 }
 
 export type OsdPayload =
@@ -98,6 +100,8 @@ export interface DesktopApi {
   /** Ctrl + Alt + Maj + R : remise d'usine d'urgence des boutons. */
   onEmergencyReset(cb: () => void): () => void
   osd(p: OsdPayload): void
+  /** Profils dont le raccourci est déjà pris par une autre application. */
+  hotkeysFailed(): Promise<number[]>
   update: { get(): Promise<UpdateState>; install(): void; onChange(cb: (s: UpdateState) => void): () => void }
 }
 

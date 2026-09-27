@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   },
   onEmergencyReset: on('emergency-reset'),
   osd: (p) => ipcRenderer.send('osd', p),
+  hotkeysFailed: () => ipcRenderer.invoke('hotkeys:failed'),
   update: {
     get: () => ipcRenderer.invoke('update:get'),
     install: () => ipcRenderer.send('update:install'),
