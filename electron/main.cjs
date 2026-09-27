@@ -504,7 +504,14 @@ app.whenReady().then(() => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
     const file = path.normalize(path.join(DIST, rel))
     if (!file.startsWith(DIST)) return new Response('interdit', { status: 403 })
-    return net.fetch(pathToFileURL(file).toString())
+    // Page « isolée » (COOP/COEP) : horodatages des événements à 5 µs au lieu de 0,1 ms,
+    // nécessaire pour mesurer une souris 8 kHz (TEST/VAK). Tout est servi par app://, même origine.
+    return net.fetch(pathToFileURL(file).toString()).then((res) => {
+      const headers = new Headers(res.headers)
+      headers.set('Cross-Origin-Opener-Policy', 'same-origin')
+      headers.set('Cross-Origin-Embedder-Policy', 'require-corp')
+      return new Response(res.body, { status: res.status, headers })
+    })
   })
   setupHid()
 

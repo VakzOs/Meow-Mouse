@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.28.2',
+    items: [
+      'TEST/VAK : mesure précise calculée sur l’intervalle médian (les passages lents ne la font plus baisser) et horodatages à 5 µs dans l’appli.',
+      'TEST/VAK : vitesse minimale à tenir selon ton polling et ton DPI (à 8K et 800 DPI : plus de 26 cm/s).',
+    ],
+  },
+  {
     version: '0.28.1',
     items: [
       'TEST/VAK : « Mesure précise » (souris capturée 5 s en mouvement brut) pour lire les vrais 4K/8K. La mesure en arrière-plan est retirée : Windows 11 la limite à ~125 Hz.',
