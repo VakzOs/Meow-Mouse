@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   hotkeysFailed: () => ipcRenderer.invoke('hotkeys:failed'),
   testBatteryAlert: () => ipcRenderer.send('battery:test'),
   testZoom: () => ipcRenderer.send('zoom:test'),
+  testCross: () => ipcRenderer.send('cross:test'),
   pauseHotkeys: (on) => ipcRenderer.send('hotkeys:pause', !!on),
   update: {
     get: () => ipcRenderer.invoke('update:get'),

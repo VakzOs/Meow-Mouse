@@ -120,6 +120,20 @@ une fenêtre exclue de la capture, 30 à 165 images/s (`electron/zoom.cjs`,
 ce jeu » est coché (section Jeux, interrupteur rouge par jeu). Plein écran fenêtré uniquement ; certains anti-triches ou tournois
 interdisent les loupes.
 
+**CROSS/VAK** (application) : réticule au centre de l'écran principal, type
+Crosshair X : croix, croix + point, T, point, cercle, cercle + point ;
+couleur, longueur, épaisseur, écart, point, opacité, liseré noir ; aperçu en
+direct. Activable jeu par jeu (interrupteur jaune dans Jeux). Fenêtre
+transparente (`electron/crosshair.cjs`, page `crosshair.html`, dessin commun
+`src/crosshair.ts`), exclue de la loupe SCOPE/VAK et affichée au-dessus d'elle.
+SCOPE/VAK : la molette change le grossissement pendant la loupe (option).
+
+**Historique de la batterie** (section Énergie) : niveau sur 24 h ou 7 jours,
+périodes de charge en bandes grises, survol avec infobulle (`src/batteryHistory.ts`).
+
+**Nouveautés** : après une mise à jour, fenêtre des changements depuis la
+version précédente (`src/changelog.ts`), rouvrable sous la version.
+
 **Raccourcis des profils** (application, section « Jeux ») : une combinaison
 par profil, saisie au clavier (Ctrl + Alt + 1 à 6 par défaut), active même
 fenêtre fermée ou en jeu (raccourcis globaux Windows). Une touche seule n'est

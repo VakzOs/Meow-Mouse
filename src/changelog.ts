@@ -1,0 +1,72 @@
+// Nouveautés affichées après une mise à jour (fenêtre « Nouveautés »).
+// Une entrée par version, la plus récente en premier.
+
+export interface Release {
+  version: string
+  items: string[]
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: '0.25.0',
+    items: [
+      'CROSS/VAK : réticule à l’écran (point, croix, cercle…), réglable et activable jeu par jeu depuis Jeux.',
+      'SCOPE/VAK : la molette change le grossissement pendant que la loupe est ouverte (option).',
+      'Historique de la batterie : graphique sur 24 h ou 7 jours dans Énergie.',
+      'Nouveautés : cette fenêtre, affichée après chaque mise à jour.',
+    ],
+  },
+  {
+    version: '0.24.1',
+    items: ['SCOPE/VAK activable jeu par jeu (interrupteur rouge dans Jeux), nom en police du logo.'],
+  },
+  {
+    version: '0.23.1',
+    items: [
+      'SCOPE/VAK : moteur Windows à faible latence (loupe intégrée à Windows), contour propre, page en rouge.',
+    ],
+  },
+  {
+    version: '0.22.2',
+    items: ['SCOPE/VAK : loupe à l’écran type Scope X (clic droit maintenu), ronde, contour rouge, jusqu’à 165 images/s.'],
+  },
+  {
+    version: '0.21.2',
+    items: [
+      'Alerte batterie en bulle (réglable dans Énergie, bouton « Essayer »).',
+      'Qualité du signal sans fil : barre bleue sous la batterie, moyenne sur 4 s.',
+    ],
+  },
+  {
+    version: '0.20.2',
+    items: [
+      'Raccourcis des profils choisis au clavier (Jeux → Raccourcis des profils).',
+      'Bulle de profil immédiate, sans retour en arrière ; batterie à 255 % filtrée.',
+      'Mises à jour plus rapides (dépendances réinstallées seulement si elles changent).',
+    ],
+  },
+  {
+    version: '0.18.1',
+    items: [
+      'Bulle à l’écran au changement de DPI ou de profil.',
+      'Autonomie restante sur batterie, rappel « Mise à jour disponible », sauvegarde des 6 profils.',
+      'Testeur : DPI réel, régularité du polling, debounce conseillé.',
+    ],
+  },
+]
+
+/** Compare deux versions « a.b.c » (négatif si a < b). */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d
+  }
+  return 0
+}
+
+/** Versions arrivées depuis `seen` (exclue), jusqu'à `current` (incluse). */
+export function releasesSince(seen: string, current: string, log: Release[] = CHANGELOG): Release[] {
+  return log.filter((r) => compareVersions(r.version, seen) > 0 && compareVersions(r.version, current) <= 0)
+}

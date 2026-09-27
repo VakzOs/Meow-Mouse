@@ -409,3 +409,41 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .theme.dark .scope { --accent-text: #ff6b6b; }
 .scope-game { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); cursor: pointer; width: fit-content; }
 .scope-game .sw { transform: scale(0.85); transform-origin: left center; margin-right: -4px; }
+.linkish { background: none; border: none; padding: 0; margin-left: 4px; font: inherit; font-size: 11px; color: var(--accent-text); cursor: pointer; }
+.linkish:hover { text-decoration: underline; }
+.news { max-height: 60vh; overflow: auto; }
+.news h3 { margin: 14px 0 6px; font-size: 13px; }
+.news section:first-child h3 { margin-top: 0; }
+.news ul { margin: 0; padding-left: 18px; line-height: 1.55; font-size: 13px; }
+/* CROSS/VAK : accent jaune sur sa page et ses interrupteurs. */
+.slash-yellow { color: #f5c400; }
+.cross { --accent: #e0b000; --accent-text: #a67f00; }
+.theme.dark .cross { --accent: #f5c400; --accent-text: #ffd60a; }
+.cross .sw:checked::after { background: #1a1a18; }
+.cross-preview { display: flex; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--soft); align-items: stretch; }
+.cross-scene, .cross-zoom { position: relative; overflow: hidden; border-radius: 10px; display: grid; place-items: center;
+  background: linear-gradient(180deg, #7aa7c9 0%, #b9cfdc 48%, #6e6a55 52%, #3f3c31 100%); }
+.cross-scene { flex: 1; height: 200px; }
+.cross-zoom { width: 200px; height: 200px; flex: none; background: linear-gradient(180deg, #b9cfdc 0%, #b9cfdc 50%, #6e6a55 50%, #6e6a55 100%); }
+.cross-zoom > span { position: absolute; right: 8px; bottom: 6px; color: #fff; text-shadow: 0 1px 2px #000; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); padding: 0; cursor: pointer; }
+.swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.swatch:disabled { opacity: 0.4; cursor: default; }
+/* Historique de la batterie (une série : couleur d'accent, validée clair/sombre). */
+.chart { position: relative; padding: 8px 20px 0; border-top: 1px solid var(--soft); --chart-line: #2f5bd3; }
+.theme.dark .chart { --chart-line: #6f8df2; }
+.chart svg { display: block; overflow: visible; }
+.chart-empty { margin: 0; padding: 60px 0; text-align: center; }
+.chart-grid { stroke: var(--soft); stroke-width: 1; }
+.chart-axis { fill: var(--muted); font-size: 11px; }
+.chart-label { fill: var(--text); font-size: 12px; font-weight: 600; }
+.chart-line { fill: none; stroke: var(--chart-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-area { fill: var(--chart-line); opacity: 0.1; }
+.chart-charge { fill: var(--track); opacity: 0.7; }
+.chart-dot { fill: var(--chart-line); stroke: var(--card); stroke-width: 2; }
+.chart-cross { stroke: var(--muted); stroke-width: 1; }
+.chart-tip { position: absolute; width: max-content; white-space: nowrap; transform: translateX(-50%); padding: 6px 9px; border-radius: 8px; background: var(--inv-bg); color: var(--inv-fg); font-size: 12px; pointer-events: none; text-align: center; }
+/* Slash de fond à la couleur de l'outil : rouge sur SCOPE/VAK, jaune sur CROSS/VAK. */
+.bg-slash { transition: fill 0.3s; }
+.bg-slash.red { fill: #e5484d; }
+.bg-slash.yellow { fill: #f5c400; }

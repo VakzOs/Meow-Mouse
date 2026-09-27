@@ -123,6 +123,15 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
             onPick={(v) => set({ factor: v })}
           />
         </div>
+        {z.engine === 'native' && (
+          <div className="row">
+            <span>
+              Molette : change le grossissement
+              <Hint text="Loupe ouverte, la molette passe au cran suivant (×1,5, ×2, ×3, ×4, ×6, ×8) et n'est pas envoyée au jeu (pas de changement d'arme). Chaque ouverture repart du grossissement réglé ci-dessus." />
+            </span>
+            <input className="sw" type="checkbox" aria-label="Molette : change le grossissement" disabled={off} checked={z.wheel} onChange={(e) => set({ wheel: e.target.checked })} />
+          </div>
+        )}
         <div className="row">
           <span>Taille</span>
           <div className="inline">

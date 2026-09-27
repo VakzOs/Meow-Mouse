@@ -32,6 +32,8 @@ const ZOOM_DEFAULT = {
   fps: 60,
   onlyGames: true,
   engine: 'native',
+  /** Molette pendant la loupe : change le grossissement (moteur natif). */
+  wheel: true,
 }
 
 const TRIGGERS = ['R', 'M', 'X1', 'X2', 'key']
@@ -51,6 +53,7 @@ function cleanZoom(z) {
     fps: [30, 60, 120, 144, 165].includes(c.fps) ? c.fps : ZOOM_DEFAULT.fps,
     onlyGames: c.onlyGames !== false,
     engine: c.engine === 'capture' ? 'capture' : 'native',
+    wheel: c.wheel !== false,
   }
 }
 
@@ -71,8 +74,11 @@ class ZoomOverlay {
    * @param {{ isGame: () => boolean, helper: { keep: (on: boolean) => void, send: (line: string) => void, ready: () => boolean },
    *   log?: (m: string) => void }} o
    */
-  constructor({ isGame, helper, log = () => {} }) {
+  constructor({ isGame, helper, log = () => {}, extraWindows = () => [], onShown = () => {} }) {
     this.isGame = isGame
+    /** Autres fenêtres à exclure de la loupe native (réticule CROSS/VAK). */
+    this.extraWindows = extraWindows
+    this.onShownCb = onShown
     this.helper = helper
     this.ring = null
     this.log = log
@@ -145,9 +151,16 @@ class ZoomOverlay {
     const d = screen.getPrimaryDisplay()
     const px = Math.round(this.cfg.size * d.scaleFactor)
     const trig = this.cfg.trigger === 'key' ? '-' : this.cfg.trigger
-    this.helper.send(`zc ${px} ${this.cfg.factor} ${this.cfg.shape === 'circle' ? 'c' : 's'} ${trig} ${this.cfg.mode}`)
-    if (this.ring && !this.ring.isDestroyed()) this.helper.send(`zr ${this.ringHwnd()}`)
+    this.helper.send(`zc ${px} ${this.cfg.factor} ${this.cfg.shape === 'circle' ? 'c' : 's'} ${trig} ${this.cfg.mode} ${this.cfg.wheel ? 1 : 0}`)
+    this.sendExclusions()
     this.helper.send(`za ${this.usable() && this.cfg.trigger !== 'key' ? 1 : 0}`)
+  }
+
+  /** Fenêtres que la loupe native ne doit pas grossir (contour, réticule). */
+  sendExclusions() {
+    if (!this.native || !this.cfg.enabled || !this.helper.ready()) return
+    const list = [this.ring && !this.ring.isDestroyed() ? this.ringHwnd() : null, ...this.extraWindows()].filter(Boolean)
+    this.helper.send(`zr ${list.join(' ')}`.trim())
   }
 
   /** Contour rouge de la loupe native : fenêtre fixe, exclue du grossissement. */
@@ -194,11 +207,13 @@ class ZoomOverlay {
   /** L'assistant a ouvert ou fermé la loupe native. */
   onNativeShown(on) {
     this.shown = on
-    if (!this.ring || this.ring.isDestroyed()) return
-    if (on) {
-      this.ring.showInactive()
-      this.ring.moveTop()
-    } else this.ring.hide()
+    if (this.ring && !this.ring.isDestroyed()) {
+      if (on) {
+        this.ring.showInactive()
+        this.ring.moveTop()
+      } else this.ring.hide()
+    }
+    this.onShownCb(on) // le réticule repasse au-dessus de la loupe
   }
 
   /** À appeler quand le programme au premier plan change : démarre ou arrête la capture. */
