@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop, profileFor, type AutoConfig, type OpenWindow } from '../desktop'
+import { captureHotkey, formatHotkey, normalizeHotkeys } from '../hotkeys'
 import { CloseIcon, Hint, Select } from './common'
 
 /** Profils automatiques selon le programme au premier plan (application de bureau). */
@@ -93,26 +94,14 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
         </div>
         <div className="row">
           <span>
-            Raccourcis des profils
-            <Hint text="Ctrl + Alt + 1 à 6 active le profil correspondant, même fenêtre fermée ou en jeu." />
-            <span className="muted small" style={{ display: 'block' }}>
-              {config.hotkeys === false
-                ? 'désactivés'
-                : taken.length
-                  ? `Ctrl + Alt + 1 à 6 · déjà pris par une autre appli : ${taken.map((p) => `+${p}`).join(', ')}`
-                  : 'Ctrl + Alt + 1 à 6'}
-            </span>
-          </span>
-          <input className="sw" type="checkbox" aria-label="Raccourcis des profils" checked={config.hotkeys !== false} onChange={(e) => onChange({ ...config, hotkeys: e.target.checked })} />
-        </div>
-        <div className="row">
-          <span>
             Afficher le DPI et le profil à l'écran
             <Hint text="Petite bulle en bas de l'écran quand tu changes de palier DPI (bouton de la souris) ou de profil, même en jeu. Pas visible dans un jeu en plein écran exclusif : utilise le mode fenêtré sans bordure." />
           </span>
           <input className="sw" type="checkbox" aria-label="Afficher le DPI et le profil à l'écran" checked={config.osd !== false} onChange={(e) => onChange({ ...config, osd: e.target.checked })} />
         </div>
       </section>
+
+      <HotkeysCard config={config} onChange={onChange} taken={taken} nameOf={nameOf} />
 
       <section className="card">
         <div className="card-head">
@@ -164,5 +153,91 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
         </div>
       </section>
     </div>
+  )
+}
+
+/** Raccourcis globaux : une combinaison par profil, saisie au clavier. */
+function HotkeysCard({ config, onChange, taken, nameOf }: {
+  config: AutoConfig
+  onChange: (c: AutoConfig) => void
+  taken: number[]
+  nameOf: (p: number) => string
+}) {
+  const keys = normalizeHotkeys(config.hotkeyKeys)
+  const enabled = config.hotkeys !== false
+  const [capturing, setCapturing] = useState<number | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const setKey = (p: number, accel: string) => {
+    // Une combinaison ne sert qu'à un profil : elle est retirée de l'ancien.
+    const next = keys.map((k, i) => (i === p - 1 ? accel : accel && k === accel ? '' : k))
+    const moved = keys.findIndex((k, i) => accel && k === accel && i !== p - 1)
+    setMessage(moved >= 0 ? `${formatHotkey(accel)} retiré de « ${nameOf(moved + 1)} »` : null)
+    onChange({ ...config, hotkeyKeys: next })
+  }
+
+  // Saisie : les raccourcis sont suspendus pour ne pas changer de profil en tapant.
+  useEffect(() => {
+    if (capturing === null) return
+    desktop?.pauseHotkeys(true)
+    const stop = () => setCapturing(null)
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const r = captureHotkey(e)
+      if (r === 'wait') return
+      if (r === 'cancel') return stop()
+      if ('error' in r) return setMessage(r.error)
+      setKey(capturing, r.accelerator)
+      stop()
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', stop)
+      desktop?.pauseHotkeys(false)
+    }
+  }, [capturing])
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>
+          Raccourcis des profils
+          <Hint text="Active un profil au clavier, même fenêtre fermée ou en jeu. Clique sur un raccourci puis appuie sur la combinaison voulue (avec Ctrl, Alt ou Maj ; les touches F peuvent être seules). Échap annule." />
+        </h2>
+        <input className="sw" type="checkbox" aria-label="Raccourcis des profils" checked={enabled} onChange={(e) => onChange({ ...config, hotkeys: e.target.checked })} />
+      </div>
+      {enabled &&
+        [1, 2, 3, 4, 5, 6].map((p) => (
+          <div key={p} className="row">
+            <span>
+              {nameOf(p)}
+              {taken.includes(p) && keys[p - 1] && (
+                <span className="small" style={{ display: 'block', color: 'var(--warn-fg)' }}>
+                  déjà pris par une autre application : choisis-en un autre
+                </span>
+              )}
+            </span>
+            <div className="inline">
+              <button className={`btn hotkey ${capturing === p ? 'capturing' : ''}`} onClick={() => { setMessage(null); setCapturing(capturing === p ? null : p) }}>
+                {capturing === p ? 'Appuie sur la combinaison…' : formatHotkey(keys[p - 1])}
+              </button>
+              <button className="btn ghost icon" aria-label={`Retirer le raccourci de ${nameOf(p)}`} disabled={!keys[p - 1]} onClick={() => setKey(p, '')}>
+                <CloseIcon />
+              </button>
+            </div>
+          </div>
+        ))}
+      {enabled && (
+        <div className="card-foot">
+          <span className="muted small" style={{ flex: 1 }}>{message ?? 'Reset d’urgence des boutons : Ctrl + Alt + Maj + R (fixe).'}</span>
+          <button className="btn" onClick={() => { setMessage(null); onChange({ ...config, hotkeyKeys: undefined }) }}>
+            Par défaut (Ctrl + Alt + 1 à 6)
+          </button>
+        </div>
+      )}
+    </section>
   )
 }

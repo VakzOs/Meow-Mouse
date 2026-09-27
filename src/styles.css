@@ -398,3 +398,5 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .dpi-meter p { margin: 0; }
 .dpi-meter .big { font-size: 28px; font-weight: 700; }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.btn.hotkey { min-width: 170px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
+.btn.hotkey.capturing { border-color: var(--accent); color: var(--accent-text); font-family: inherit; }

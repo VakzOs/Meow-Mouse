@@ -31,7 +31,8 @@ let status = { profile: 0, battery: null, charging: false, remaining: null, name
 // ── Réglages du bureau (profils par jeu, démarrage) ──
 
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true }
+const DEFAULT_HOTKEYS = [1, 2, 3, 4, 5, 6].map((p) => `CommandOrControl+Alt+${p}`)
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS }
 
 function readConfig() {
   try {
@@ -47,6 +48,10 @@ function writeConfig(c) {
     enabled: !!c.enabled,
     osd: c.osd !== false,
     hotkeys: c.hotkeys !== false,
+    // Même validation que normalizeHotkeys (src/hotkeys.ts) : 6 raccourcis, '' = aucun.
+    hotkeyKeys: Array.isArray(c.hotkeyKeys)
+      ? DEFAULT_HOTKEYS.map((_, i) => (typeof c.hotkeyKeys[i] === 'string' && /^[\w+\-=[\]\\;',./`]{0,60}$/.test(c.hotkeyKeys[i]) ? c.hotkeyKeys[i] : ''))
+      : DEFAULT_HOTKEYS,
     defaultProfile: Number.isInteger(c.defaultProfile) && c.defaultProfile >= 0 && c.defaultProfile <= 6 ? c.defaultProfile : 0,
     rules: (Array.isArray(c.rules) ? c.rules : [])
       .filter((r) => r && typeof r.exe === 'string' && r.exe.trim() && Number.isInteger(r.profile) && r.profile >= 1 && r.profile <= 6)
@@ -58,21 +63,34 @@ function writeConfig(c) {
   return clean
 }
 
-// ── Raccourcis globaux des profils : Ctrl + Alt + 1 à 6 ──
-// Clavier QWERTY US : Ctrl + Alt ne tape aucun caractère (sur AZERTY ce serait AltGr : # { [ |).
+// ── Raccourcis globaux des profils (choisis dans « Jeux », Ctrl + Alt + 1 à 6 par défaut) ──
 
-const hotkey = (p) => `CommandOrControl+Alt+${p}`
+let hotkeysRegistered = []
 let hotkeysFailed = []
 
+function clearHotkeys() {
+  for (const a of hotkeysRegistered) globalShortcut.unregister(a)
+  hotkeysRegistered = []
+}
+
 function applyHotkeys(cfg = readConfig()) {
-  for (let p = 1; p <= 6; p++) if (globalShortcut.isRegistered(hotkey(p))) globalShortcut.unregister(hotkey(p))
+  clearHotkeys()
   hotkeysFailed = []
   if (!cfg.hotkeys) return
-  for (let p = 1; p <= 6; p++) {
-    // Même chemin que le menu de la zone de notification.
-    if (!globalShortcut.register(hotkey(p), () => win?.webContents.send('tray-profile', p))) hotkeysFailed.push(p)
-  }
-  if (hotkeysFailed.length) console.warn(`Raccourcis déjà pris par une autre application : ${hotkeysFailed.map(hotkey).join(', ')}`)
+  cfg.hotkeyKeys.forEach((accel, i) => {
+    const p = i + 1
+    if (!accel) return
+    let ok = false
+    try {
+      // Même chemin que le menu de la zone de notification.
+      ok = !hotkeysRegistered.includes(accel) && globalShortcut.register(accel, () => win?.webContents.send('tray-profile', p))
+    } catch {
+      ok = false // raccourci invalide
+    }
+    if (ok) hotkeysRegistered.push(accel)
+    else hotkeysFailed.push(p)
+  })
+  if (hotkeysFailed.length) console.warn(`Raccourcis indisponibles (profils ${hotkeysFailed.join(', ')})`)
 }
 
 // ── Programme au premier plan (PowerShell, sans module natif) ──
@@ -361,7 +379,7 @@ function updateTray() {
         click: (item) => setAutoStart(item.checked),
       },
       {
-        label: 'Raccourcis des profils (Ctrl+Alt+1 à 6)',
+        label: 'Raccourcis des profils',
         type: 'checkbox',
         checked: cfg.hotkeys,
         click: (item) => {
@@ -458,6 +476,8 @@ app.whenReady().then(() => {
   ipcMain.handle('win:isMaximized', () => !!win?.isMaximized())
   ipcMain.on('osd', (_e, p) => showOsd(p))
   ipcMain.handle('hotkeys:failed', () => hotkeysFailed)
+  // Pendant la saisie d'un raccourci dans l'appli : ne pas changer de profil.
+  ipcMain.on('hotkeys:pause', (_e, on) => (on ? clearHotkeys() : applyHotkeys()))
   ipcMain.handle('update:get', () => updateState())
   ipcMain.on('update:install', () => (update?.available ? askUpdate() : runUpdateCheck(true)))
   scripts = new ScriptHost({
