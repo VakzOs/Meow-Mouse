@@ -390,15 +390,22 @@ export default function App() {
 
   // Batterie et charge relues chaque seconde (branchement détecté tout de suite).
   const fusionMouse = fusion?.mouse
+  // En jeu (programme de la liste Jeux au premier plan) : batterie relue toutes les 10 s au lieu de chaque seconde.
+  const inGame = !!autoConfig?.rules.some((r) => r.exe.toLowerCase() === foreground.trim().replace(/\.exe$/i, '').toLowerCase())
+  const inGameRef = useRef(inGame)
+  inGameRef.current = inGame
   useEffect(() => {
     if (!fusionMouse) return
     setBatteryAt(Date.now())
     let stopped = false
     let running = false
     let offCharge = 0 // lectures « pas en charge » d'affilée
+    let lastRead = 0
     const tick = async () => {
       // L'application de bureau relit aussi fenêtre cachée (alerte batterie).
       if (running || (document.hidden && !desktop)) return
+      if (inGameRef.current && Date.now() - lastRead < 10_000) return
+      lastRead = Date.now()
       running = true
       try {
         const battery = await fusionMouse.batteryStatus()
@@ -1063,7 +1070,7 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
               return seen <= 1 ? ' · estimation au prochain %…' : ' · estimation au % suivant…'
             })()}
             {/* Lecture chaque seconde : l'âge n'est utile que si la souris ne répond plus (veille). */}
-            {snap && batteryAt && now - batteryAt > 5000 && ` · lu il y a ${Math.round((now - batteryAt) / 1000)} s`}
+            {snap && batteryAt && now - batteryAt > 15_000 && ` · lu il y a ${Math.round((now - batteryAt) / 1000)} s`}
           </span>
         </>
       ) : (
