@@ -86,6 +86,13 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
             }}
           />
         </div>
+        <div className="row">
+          <span>
+            Afficher le DPI et le profil à l'écran
+            <Hint text="Petite bulle en bas de l'écran quand tu changes de palier DPI (bouton de la souris) ou de profil, même en jeu. Pas visible dans un jeu en plein écran exclusif : utilise le mode fenêtré sans bordure." />
+          </span>
+          <input className="sw" type="checkbox" aria-label="Afficher le DPI et le profil à l'écran" checked={config.osd !== false} onChange={(e) => onChange({ ...config, osd: e.target.checked })} />
+        </div>
       </section>
 
       <section className="card">
