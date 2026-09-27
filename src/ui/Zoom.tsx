@@ -138,18 +138,34 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
         </div>
         <div className="row">
           <span>
-            Images par seconde
-            <Hint text="Fluidité de la loupe. Plus c'est haut, plus la capture de l'écran consomme (processeur et carte graphique)." />
+            Moteur
+            <Hint text="Windows : la loupe intégrée à Windows grossit l'image directement à l'affichage, à chaque rafraîchissement de l'écran (latence minimale). Capture : ancienne méthode par capture de l'écran, à utiliser si la loupe Windows ne s'affiche pas." />
           </span>
           <Segmented
-            label="Images par seconde"
+            label="Moteur"
             className="inline"
-            options={[30, 60, 120, 144, 165].map((f) => ({ value: f as ZoomConfig['fps'], label: String(f) }))}
-            value={z.fps}
+            options={[{ value: 'native', label: 'Windows (rapide)' }, { value: 'capture', label: 'Capture' }]}
+            value={z.engine}
             disabled={off}
-            onPick={(v) => set({ fps: v })}
+            onPick={(v) => set({ engine: v })}
           />
         </div>
+        {z.engine === 'capture' && (
+          <div className="row">
+            <span>
+              Images par seconde
+              <Hint text="Fluidité de la loupe. Plus c'est haut, plus la capture de l'écran consomme (processeur et carte graphique)." />
+            </span>
+            <Segmented
+              label="Images par seconde"
+              className="inline"
+              options={[30, 60, 120, 144, 165].map((f) => ({ value: f as ZoomConfig['fps'], label: String(f) }))}
+              value={z.fps}
+              disabled={off}
+              onPick={(v) => set({ fps: v })}
+            />
+          </div>
+        )}
         <div className="card-foot">
           <span className="muted small">
             Centrée sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Certains anti-triches ou

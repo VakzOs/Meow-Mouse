@@ -13,6 +13,10 @@
 //   sp <1..20>                 vitesse du pointeur    sr   rétablit la vitesse d'origine
 //   b <boutons séparés par des virgules ou ->  boutons dont le clic d'origine est bloqué
 //   q <id> pos|vpos|key|lock|speed <vk>        question
+//   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle>   loupe native (SCOPE/VAK)
+//   za 0|1   loupe armée (le bouton choisi l'ouvre)   zs 0|1   ouvre / ferme
+//   zr <hwnd>   fenêtre du contour, exclue du grossissement
+// Sortie supplémentaire :  Z 0|1   loupe fermée / ouverte
 using System;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
@@ -94,6 +98,7 @@ public static class PvInput
                     }
                     if (b != null)
                     {
+                        PvMag.OnButton(b, down); // avant tout : ouverture de la loupe sans détour
                         output.Add((down ? "D " : "U ") + b);
                         if ((blockMask & Bit(b)) != 0) return (IntPtr)1;
                     }
@@ -165,6 +170,9 @@ public static class PvInput
                 blockMask = mask;
                 break;
             }
+            case "zc": case "za": case "zs": case "zr":
+                PvMag.Command(p, output);
+                break;
             case "q":
             {
                 string id = p[1], what = p[2]; int a = 0, b = 0;
@@ -214,5 +222,212 @@ public static class PvInput
         }
         // Application fermée : rétablir la vitesse du pointeur.
         if (originalSpeed > 0) SetSpeed(originalSpeed);
+    }
+}
+
+
+// Loupe native de Windows (Magnification API, celle de l'outil Loupe) pour
+// SCOPE/VAK : le grossissement est fait par la composition de l'écran (DWM),
+// sans capture ni vidéo, et mis à jour à chaque rafraîchissement (DwmFlush).
+// Fenêtre ronde (région), au-dessus de tout, jamais active, clics traversants.
+public static class PvMag
+{
+    delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] struct MAGTRANSFORM { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 9)] public float[] v; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASSEX
+    {
+        public uint cbSize, style; public WndProc lpfnWndProc; public int cbClsExtra, cbWndExtra;
+        public IntPtr hInstance, hIcon, hCursor, hbrBackground; public string lpszMenuName, lpszClassName; public IntPtr hIconSm;
+    }
+
+    [DllImport("Magnification.dll")] static extern bool MagInitialize();
+    [DllImport("Magnification.dll")] static extern bool MagSetWindowSource(IntPtr h, RECT r);
+    [DllImport("Magnification.dll")] static extern bool MagSetWindowTransform(IntPtr h, ref MAGTRANSFORM t);
+    [DllImport("Magnification.dll")] static extern bool MagSetWindowFilterList(IntPtr h, int mode, int count, IntPtr[] list);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern ushort RegisterClassEx(ref WNDCLASSEX wc);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+    [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr r, bool erase);
+    [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+    [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateEllipticRgn(int x1, int y1, int x2, int y2);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
+
+    const uint WS_POPUP = 0x80000000, WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000;
+    const uint WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
+    const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_NOZORDER = 0x4;
+    const uint WM_QUIT = 0x12, WM_SHOW = 0x8001, WM_CFG = 0x8002;
+    static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+
+    static WndProc proc; // gardé en vie
+    static IntPtr host = IntPtr.Zero, mag = IntPtr.Zero, ring = IntPtr.Zero;
+    static volatile bool shown, armed, toggleMode, ready;
+    static volatile string trigger = "-";
+    static int size = 320; static float factor = 2f; static bool round = true;
+    static BlockingCollection<string> output;
+    static readonly object gate = new object();
+
+    public static void Command(string[] p, BlockingCollection<string> o)
+    {
+        output = o;
+        switch (p[0])
+        {
+            case "zc":
+                lock (gate)
+                {
+                    size = Math.Max(60, int.Parse(p[1]));
+                    factor = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture);
+                    round = p[3] == "c";
+                }
+                trigger = p[4];
+                toggleMode = p[5] == "toggle";
+                Start();
+                if (ready) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
+                break;
+            case "za":
+                armed = p[1] == "1";
+                if (!armed && shown) Show(false);
+                break;
+            case "zs":
+                Start();
+                Show(p[1] == "1");
+                break;
+            case "zr":
+                ring = new IntPtr(long.Parse(p[1]));
+                if (ready) PostMessage(host, WM_CFG, IntPtr.Zero, IntPtr.Zero);
+                break;
+        }
+    }
+
+    /** Appelé par le crochet souris : doit rester très rapide. */
+    public static void OnButton(string b, bool down)
+    {
+        if (!armed || !ready || b != trigger) return;
+        if (toggleMode) { if (down) Show(!shown); }
+        else Show(down);
+    }
+
+    static void Show(bool on)
+    {
+        if (shown == on || !ready) return;
+        shown = on;
+        PostMessage(host, WM_SHOW, (IntPtr)(on ? 1 : 0), IntPtr.Zero);
+        if (output != null) output.Add(on ? "Z 1" : "Z 0");
+    }
+
+    static Thread thread;
+
+    static void Start()
+    {
+        if (thread != null) return;
+        thread = new Thread(Loop);
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
+    static void Loop()
+    {
+        try
+        {
+            // Coordonnées en pixels réels (écrans à 125 %, 150 %…).
+            try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { SetProcessDPIAware(); }
+            if (!MagInitialize()) { output.Add("err loupe MagInitialize"); return; }
+            IntPtr inst = GetModuleHandle(null);
+            proc = (h, m, w, l) => DefWindowProc(h, m, w, l);
+            var wc = new WNDCLASSEX { lpfnWndProc = proc, hInstance = inst, lpszClassName = "PvScopeVak" };
+            wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
+            RegisterClassEx(ref wc);
+            host = CreateWindowEx(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                "PvScopeVak", "SCOPE/VAK", WS_POPUP, 0, 0, size, size, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+            SetLayeredWindowAttributes(host, 0, 255, 0x2); // LWA_ALPHA : opaque
+            mag = CreateWindowEx(0, "Magnifier", "SCOPE/VAK loupe", WS_CHILD | WS_VISIBLE, 0, 0, size, size, host, IntPtr.Zero, inst, IntPtr.Zero);
+            if (host == IntPtr.Zero || mag == IntPtr.Zero) { output.Add("err loupe fenetre " + Marshal.GetLastWin32Error()); return; }
+            SetWindowDisplayAffinity(host, 0x11); // exclue des captures d'écran
+            Apply();
+            ready = true;
+            MSG msg;
+            while (true)
+            {
+                if (!shown)
+                {
+                    if (GetMessage(out msg, IntPtr.Zero, 0, 0) <= 0) return;
+                    if (!Handle(ref msg)) return;
+                    continue;
+                }
+                while (PeekMessage(out msg, IntPtr.Zero, 0, 0, 1))
+                    if (!Handle(ref msg)) return;
+                if (!shown) continue;
+                Update();
+                DwmFlush(); // une image par rafraîchissement de l'écran
+            }
+        }
+        catch (Exception e)
+        {
+            output.Add("err loupe " + e.Message.Replace('\n', ' '));
+        }
+    }
+
+    static bool Handle(ref MSG m)
+    {
+        if (m.message == WM_QUIT) return false;
+        if (m.message == WM_SHOW)
+        {
+            if (m.wParam != IntPtr.Zero)
+            {
+                Update();
+                int s; lock (gate) s = size;
+                SetWindowPos(host, HWND_TOPMOST, GetSystemMetrics(0) / 2 - s / 2, GetSystemMetrics(1) / 2 - s / 2, s, s, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+            else ShowWindow(host, 0);
+            return true;
+        }
+        if (m.message == WM_CFG) { Apply(); return true; }
+        TranslateMessage(ref m);
+        DispatchMessage(ref m);
+        return true;
+    }
+
+    static void Apply()
+    {
+        int s; float f; bool r;
+        lock (gate) { s = size; f = factor; r = round; }
+        SetWindowPos(host, IntPtr.Zero, GetSystemMetrics(0) / 2 - s / 2, GetSystemMetrics(1) / 2 - s / 2, s, s, SWP_NOACTIVATE | SWP_NOZORDER);
+        SetWindowPos(mag, IntPtr.Zero, 0, 0, s, s, SWP_NOACTIVATE | SWP_NOZORDER);
+        SetWindowRgn(host, r ? CreateEllipticRgn(0, 0, s + 1, s + 1) : CreateRoundRectRgn(0, 0, s + 1, s + 1, s / 16, s / 16), true);
+        var t = new MAGTRANSFORM { v = new float[] { f, 0, 0, 0, f, 0, 0, 0, 1 } };
+        MagSetWindowTransform(mag, ref t);
+        // La loupe et son contour ne se grossissent pas eux-mêmes.
+        var list = ring != IntPtr.Zero ? new[] { host, ring } : new[] { host };
+        MagSetWindowFilterList(mag, 0, list.Length, list);
+    }
+
+    static void Update()
+    {
+        int s; float f;
+        lock (gate) { s = size; f = factor; }
+        int part = (int)Math.Round(s / f);
+        int x = GetSystemMetrics(0) / 2 - part / 2, y = GetSystemMetrics(1) / 2 - part / 2;
+        MagSetWindowSource(mag, new RECT { left = x, top = y, right = x + part, bottom = y + part });
+        InvalidateRect(mag, IntPtr.Zero, true);
     }
 }

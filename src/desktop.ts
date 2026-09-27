@@ -42,10 +42,12 @@ export interface ZoomConfig {
   fps: 30 | 60 | 120 | 144 | 165
   /** Seulement quand un jeu de la liste (section Jeux) est au premier plan. */
   onlyGames: boolean
+  /** « native » : loupe de Windows (faible latence) ; « capture » : capture de l'écran (secours). */
+  engine: 'native' | 'capture'
 }
 
 export const ZOOM_DEFAULT: ZoomConfig = {
-  enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true,
+  enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true, engine: 'native',
 }
 
 export type OsdPayload =
