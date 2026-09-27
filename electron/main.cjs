@@ -172,6 +172,8 @@ const batteryAlerted = new Set()
 function checkBattery(level, charging) {
   const t = batteryAlert(batteryAlerted, level, charging)
   if (t === null) return
+  // Bulle à l'écran (plus visible en jeu qu'une notification), sauf si les bulles sont désactivées.
+  if (readConfig().osd) return showOsd({ kind: 'battery', level, critical: t === 10 }, { force: true, ms: 5000 })
   if (!Notification.isSupported()) return
   const n = new Notification({
     title: t === 10 ? 'Batterie de la souris très faible' : 'Batterie de la souris faible',
@@ -264,15 +266,16 @@ function requestProfile(p) {
 
 let lastOsd = { key: '', at: 0 }
 
-function showOsd(payload) {
+/** `force` : affichée même appli au premier plan (alerte batterie) ; `ms` : durée d'affichage. */
+function showOsd(payload, { force = false, ms = 1800 } = {}) {
   if (!readConfig().osd) return
   // Même bulle déjà affichée à l'instant (demande, puis confirmation par la souris) : on ne la relance pas.
-  const key = payload.kind === 'profile' ? `profil:${payload.profile}` : `dpi:${payload.stage}:${payload.dpi}`
+  const key = payload.kind === 'profile' ? `profil:${payload.profile}` : payload.kind === 'battery' ? `batterie:${payload.level}` : `dpi:${payload.stage}:${payload.dpi}`
   const now = Date.now()
   if (key === lastOsd.key && now - lastOsd.at < 5000) return
   lastOsd = { key, at: now }
   // Inutile quand on regarde déjà l'appli.
-  if (win && win.isVisible() && win.isFocused()) return
+  if (!force && win && win.isVisible() && win.isFocused()) return
   if (!osd || osd.isDestroyed()) {
     osd = new BrowserWindow({
       ...OSD_SIZE,
@@ -295,12 +298,12 @@ function showOsd(payload) {
   // Écran où se trouve le curseur, centré en bas au-dessus de la barre des tâches.
   const { workArea: a } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   osd.setBounds({ ...OSD_SIZE, x: Math.round(a.x + (a.width - OSD_SIZE.width) / 2), y: Math.round(a.y + a.height - OSD_SIZE.height - 64) })
-  const run = () => osd?.webContents.executeJavaScript(`show(${JSON.stringify(payload)})`).catch(() => {})
+  const run = () => osd?.webContents.executeJavaScript(`show(${JSON.stringify({ ...payload, ms })})`).catch(() => {})
   if (osd.webContents.isLoading()) osd.webContents.once('did-finish-load', run)
   else run()
   osd.showInactive()
   clearTimeout(osdTimer)
-  osdTimer = setTimeout(() => osd?.hide(), 1800)
+  osdTimer = setTimeout(() => osd?.hide(), ms)
 }
 
 // ── Fenêtre et zone de notification ──

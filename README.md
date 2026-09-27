@@ -89,8 +89,12 @@ déplacements). iCUE : touches et attentes vérifiées, mouvements au mieux.
 `.amc` : vérifié sur un vrai fichier (tir automatique, `RepeatType`). Tout ce
 qui n'est pas compris est signalé. Code : `src/importers/`.
 
-**Alertes batterie** (application) : notification Windows quand la batterie
-passe sous 20 %, puis sous 10 % (réarmée par la charge).
+**Alertes batterie** (application) : bulle à l'écran (5 s, orange puis rouge)
+quand la batterie passe sous 20 %, puis sous 10 % (réarmée par la charge) ;
+notification Windows si les bulles sont désactivées.
+
+**Signal sans fil** : qualité de la liaison souris-dongle (0-100 %, envoyée
+par le dongle environ une fois par seconde) dans la carte de la souris.
 
 **Batterie** : estimation de la fin de charge (« 100 % dans ~X min ») et de
 l'autonomie sur batterie (« ~31 h restantes »), mesurées sur la montée ou la

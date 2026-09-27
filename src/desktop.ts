@@ -25,6 +25,7 @@ export interface AutoConfig {
 export type OsdPayload =
   | { kind: 'dpi'; dpi: number; stage: number; count: number; color: string | null }
   | { kind: 'profile'; profile: number; name: string }
+  | { kind: 'battery'; level: number; critical: boolean }
 
 export interface UpdateState {
   available: boolean
