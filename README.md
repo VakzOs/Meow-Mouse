@@ -154,7 +154,7 @@ appli est signalée. Désactivables aussi depuis la zone de notification.
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 
-**Testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
+**TEST/VAK — testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
 boutons, crans de molette, détection des doubles-clics parasites (seuil
 réglable, 10 ms par défaut : un rebond de contacteur, pas un double-clic volontaire), debounce conseillé d'après les clics, mesure de la fréquence réelle et de sa régularité en mouvement, et mesure du DPI réel sur une distance connue (mouvement brut, sans l'accélération Windows).
 

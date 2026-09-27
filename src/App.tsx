@@ -45,10 +45,10 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'scripts', label: 'SCRIPT/VAK', icon: ICONS.scripts, subtitle: 'Scripts Lua compatibles Logitech : plusieurs par profil, changés à la volée.' },
   { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'cross', label: 'CROSS/VAK', icon: ICONS.cross, subtitle: 'Réticule : un viseur au centre de l’écran en jeu.' },
-  { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
+  { id: 'tester', label: 'TEST/VAK', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
 /** Couleur du slash de chaque outil : rouge pour SCOPE/VAK, jaune pour CROSS/VAK. */
-const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow', SCRIPT: 'slash-green' }
+const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow', SCRIPT: 'slash-green', TEST: 'slash-blue' }
 
 /** Nom affiché d'un outil (« SCOPE/VAK », « CROSS/VAK ») : police du logo, slash coloré. */
 function Label({ text }: { text: string }) {

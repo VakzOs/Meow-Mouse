@@ -467,3 +467,4 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .script-active.on { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 4px, transparent 5px); cursor: default; }
 .scriptvak .tag { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .scriptvak input[type='checkbox']:not(.sw) { accent-color: var(--accent); }
+.slash-blue { color: var(--accent-text); }

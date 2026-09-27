@@ -8,6 +8,10 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.27.1',
+    items: ['Le testeur de souris s’appelle TEST/VAK (bleu, comme le logo).'],
+  },
+  {
     version: '0.27.0',
     items: [
       'Scripts Lua renommés SCRIPT/VAK (vert), placés au-dessus de SCOPE/VAK.',
