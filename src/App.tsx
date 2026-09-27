@@ -36,9 +36,9 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
-  { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
+  { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
 /** Nom affiché : « SCOPE/VAK » avec le slash en rouge (comme le bleu de PULSAR/VAK). */

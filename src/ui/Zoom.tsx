@@ -48,7 +48,7 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
   const keyTrigger = z.trigger === 'key'
 
   return (
-    <div className="stack" style={{ maxWidth: 960 }}>
+    <div className="stack scope" style={{ maxWidth: 960 }}>
       <section className="card">
         <div className="row" style={{ borderTop: 'none' }}>
           <span>
