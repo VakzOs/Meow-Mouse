@@ -533,8 +533,14 @@ app.whenReady().then(() => {
     send: (channel, payload) => win?.webContents.send(channel, payload),
     onDpi: (index) => win?.webContents.send('script-dpi', index),
     onButton: (button, down) => zoom?.onButton(button, down),
+    onHelperReady: () => zoom?.sendNative(),
+    onZoom: (on) => zoom?.onNativeShown(on),
   })
-  zoom = new ZoomOverlay({ isGame, keepHelper: (on) => scripts.keepHelper(on), log: (m) => console.warn(m) })
+  zoom = new ZoomOverlay({
+    isGame,
+    helper: { keep: (on) => scripts.keepHelper(on), send: (l) => scripts.helperSend(l), ready: () => scripts.helperReady },
+    log: (m) => console.warn(m),
+  })
   zoom.configure(readConfig().zoom)
   ipcMain.on('zoom:test', () => zoom.test())
   ipcMain.handle('scripts:get', () => scripts.getAll())

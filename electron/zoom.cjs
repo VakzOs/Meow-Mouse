@@ -1,7 +1,13 @@
 // Loupe à l'écran (type Scope X) : une zone au centre de l'écran, grossie,
 // affichée par-dessus le jeu tant qu'on maintient un bouton (ou à bascule).
 //
-// Principe : capture de l'écran principal (même technique que le partage
+// Deux moteurs :
+//  - « native » (défaut) : loupe de Windows (Magnification API) dans
+//    l'assistant C# (input-helper.cs, PvMag). Le grossissement est fait par la
+//    composition de l'écran, image par image au rafraîchissement de l'écran,
+//    et l'assistant l'ouvre directement depuis son crochet souris : latence
+//    minimale. Le contour est une petite fenêtre fixe à part.
+//  - « capture » (secours) : capture de l'écran principal (même technique que le partage
 // d'écran de Chrome), recadrée au centre et agrandie dans une fenêtre
 // transparente, jamais active, que les clics traversent. La fenêtre est
 // exclue de la capture (setContentProtection → WDA_EXCLUDEFROMCAPTURE sur
@@ -25,6 +31,7 @@ const ZOOM_DEFAULT = {
   border: true,
   fps: 60,
   onlyGames: true,
+  engine: 'native',
 }
 
 const TRIGGERS = ['R', 'M', 'X1', 'X2', 'key']
@@ -43,14 +50,25 @@ function cleanZoom(z) {
     border: c.border !== false,
     fps: [30, 60, 120, 144, 165].includes(c.fps) ? c.fps : ZOOM_DEFAULT.fps,
     onlyGames: c.onlyGames !== false,
+    engine: c.engine === 'capture' ? 'capture' : 'native',
   }
 }
 
+const RING_HTML = (shape) => `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+div{position:absolute;inset:0;box-sizing:border-box;border-radius:${shape === 'circle' ? '50%' : '10px'};
+box-shadow:inset 0 0 0 3px #e5484d,inset 0 0 0 4px rgba(0,0,0,.45)}
+</style></head><body><div></div></body></html>`
+
 class ZoomOverlay {
-  /** @param {{ isGame: () => boolean, keepHelper: (on: boolean) => void, log?: (m: string) => void }} o */
-  constructor({ isGame, keepHelper, log = () => {} }) {
+  /**
+   * @param {{ isGame: () => boolean, helper: { keep: (on: boolean) => void, send: (line: string) => void, ready: () => boolean },
+   *   log?: (m: string) => void }} o
+   */
+  constructor({ isGame, helper, log = () => {} }) {
     this.isGame = isGame
-    this.keepHelper = keepHelper
+    this.helper = helper
+    this.ring = null
     this.log = log
     this.cfg = cleanZoom({})
     this.win = null
@@ -72,8 +90,23 @@ class ZoomOverlay {
   configure(cfg) {
     const old = this.cfg
     this.cfg = cleanZoom(cfg)
-    this.keepHelper(this.cfg.enabled && this.cfg.trigger !== 'key')
+    const native = this.cfg.engine === 'native'
+    // Moteur natif : l'assistant dessine la loupe. Capture : il ne sert qu'aux boutons.
+    this.helper.keep(this.cfg.enabled && (native || this.cfg.trigger !== 'key'))
     this.registerKey()
+    if (native) {
+      this.close()
+      this.syncRing(old)
+      if (!this.cfg.enabled) {
+        this.helper.send('za 0')
+        this.helper.send('zs 0')
+      }
+      this.sendNative()
+      this.refresh()
+      return
+    }
+    this.closeRing()
+    this.helper.send('za 0')
     // Taille, forme, capture : on recrée la fenêtre si elle existe.
     if (this.win && JSON.stringify({ ...old, enabled: 0, onlyGames: 0, trigger: 0, mode: 0, key: 0 }) !== JSON.stringify({ ...this.cfg, enabled: 0, onlyGames: 0, trigger: 0, mode: 0, key: 0 })) this.close()
     this.refresh()
@@ -96,13 +129,85 @@ class ZoomOverlay {
     return this.cfg.enabled && (!this.cfg.onlyGames || this.isGame())
   }
 
+  get native() {
+    return this.cfg.engine === 'native'
+  }
+
+  /** Réglages de la loupe native envoyés à l'assistant (aussi quand il redémarre). */
+  sendNative() {
+    if (!this.native || !this.cfg.enabled || !this.helper.ready()) return
+    const d = screen.getPrimaryDisplay()
+    const px = Math.round(this.cfg.size * d.scaleFactor)
+    const trig = this.cfg.trigger === 'key' ? '-' : this.cfg.trigger
+    this.helper.send(`zc ${px} ${this.cfg.factor} ${this.cfg.shape === 'circle' ? 'c' : 's'} ${trig} ${this.cfg.mode}`)
+    if (this.ring && !this.ring.isDestroyed()) this.helper.send(`zr ${this.ringHwnd()}`)
+    this.helper.send(`za ${this.usable() && this.cfg.trigger !== 'key' ? 1 : 0}`)
+  }
+
+  /** Contour rouge de la loupe native : fenêtre fixe, exclue du grossissement. */
+  syncRing(old) {
+    const want = this.cfg.enabled && this.cfg.border
+    if (!want) return this.closeRing()
+    if (this.ring && !this.ring.isDestroyed() && old.size === this.cfg.size && old.shape === this.cfg.shape) return
+    this.closeRing()
+    const d = screen.getPrimaryDisplay()
+    const s = this.cfg.size
+    this.ring = new BrowserWindow({
+      x: Math.round(d.bounds.x + (d.bounds.width - s) / 2),
+      y: Math.round(d.bounds.y + (d.bounds.height - s) / 2),
+      width: s,
+      height: s,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    })
+    this.ring.setAlwaysOnTop(true, 'screen-saver')
+    this.ring.setIgnoreMouseEvents(true)
+    this.ring.setContentProtection(true)
+    this.ring.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(RING_HTML(this.cfg.shape)))
+  }
+
+  ringHwnd() {
+    const b = this.ring.getNativeWindowHandle()
+    return b.length >= 8 ? b.readBigUInt64LE(0).toString() : String(b.readUInt32LE(0))
+  }
+
+  closeRing() {
+    if (this.ring && !this.ring.isDestroyed()) this.ring.destroy()
+    this.ring = null
+  }
+
+  /** L'assistant a ouvert ou fermé la loupe native. */
+  onNativeShown(on) {
+    this.shown = on
+    if (!this.ring || this.ring.isDestroyed()) return
+    if (on) {
+      this.ring.showInactive()
+      this.ring.moveTop()
+    } else this.ring.hide()
+  }
+
   /** À appeler quand le programme au premier plan change : démarre ou arrête la capture. */
   refresh() {
+    if (this.native) {
+      if (this.cfg.enabled) this.helper.send(`za ${this.usable() && this.cfg.trigger !== 'key' ? 1 : 0}`)
+      return
+    }
     if (this.usable() || this.testTimer) this.open()
     else this.close()
   }
 
   onButton(button, down) {
+    // Moteur natif : l'assistant ouvre la loupe lui-même, depuis son crochet souris.
+    if (this.native) return
     if (!this.cfg.enabled || this.cfg.trigger !== button || !this.usable()) return
     if (this.cfg.mode === 'hold') this.setShown(down)
     else if (down) this.toggle()
@@ -110,12 +215,22 @@ class ZoomOverlay {
 
   toggle() {
     if (!this.usable() && !this.shown) return
+    if (this.native) return this.helper.send(`zs ${this.shown ? 0 : 1}`)
     this.setShown(!this.shown)
   }
 
   /** Bouton « Essayer » : 4 s, même hors jeu. */
   test() {
     clearTimeout(this.testTimer)
+    if (this.native) {
+      this.sendNative()
+      this.helper.send('zs 1')
+      this.testTimer = setTimeout(() => {
+        this.testTimer = null
+        this.helper.send('zs 0')
+      }, 4000)
+      return
+    }
     this.testTimer = setTimeout(() => {
       this.testTimer = null
       this.setShown(false)
@@ -200,7 +315,9 @@ class ZoomOverlay {
 
   dispose() {
     if (this.key) globalShortcut.unregister(this.key)
+    this.helper.send('zs 0')
     this.close()
+    this.closeRing()
   }
 }
 

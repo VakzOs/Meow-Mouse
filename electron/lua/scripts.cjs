@@ -15,14 +15,19 @@ const MAX_LOG = 500
 
 class ScriptHost {
   /**
-   * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void, onButton?: (button: string, down: boolean) => void }} o
+   * @param {{ dir: string, send: (channel: string, payload: unknown) => void, onDpi: (index: number) => void,
+   *   onButton?: (button: string, down: boolean) => void, onHelperReady?: () => void, onZoom?: (shown: boolean) => void }} o
    */
-  constructor({ dir, send, onDpi, onButton = () => {} }) {
+  constructor({ dir, send, onDpi, onButton = () => {}, onHelperReady = () => {}, onZoom = () => {} }) {
     this.dir = dir
     this.send = send
     this.onDpi = onDpi
     /** Boutons physiques de la souris (loupe), même sans script en cours. */
     this.onButton = onButton
+    /** Assistant (re)lancé : la loupe lui renvoie ses réglages. */
+    this.onHelperReady = onHelperReady
+    /** Loupe native ouverte / fermée par l'assistant. */
+    this.onZoom = onZoom
     /** L'assistant reste lancé sans script (la loupe écoute les boutons). */
     this.helperWanted = false
     this.profile = 0
@@ -150,9 +155,11 @@ class ScriptHost {
     if (line === 'ready') {
       this.helperReady = true
       this.helperSend(`b ${this.blocked.join(',') || '-'}`)
+      this.onHelperReady()
       return
     }
     const [kind, a, b, c] = line.split(' ')
+    if (kind === 'Z') return this.onZoom(a === '1')
     if (kind === 'D' || kind === 'U') this.onButton(a, kind === 'D')
     if ((kind === 'D' || kind === 'U') && this.ctrl && BTN[a]) {
       Atomics.store(this.ctrl, BTN[a], kind === 'D' ? 1 : 0)
