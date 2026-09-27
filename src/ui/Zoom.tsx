@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { desktop, ZOOM_DEFAULT, type AutoConfig, type ZoomConfig } from '../desktop'
 import { captureHotkey, formatHotkey } from '../hotkeys'
-import { Hint, Range, Segmented, Select } from './common'
+import { Hint, Range, ScopeName, Segmented, Select } from './common'
 
 const TRIGGERS: { value: ZoomConfig['trigger']; label: string }[] = [
   { value: 'R', label: 'Clic droit' },
@@ -53,7 +53,7 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
       <section className="card">
         <div className="row" style={{ borderTop: 'none' }}>
           <span>
-            Activer SCOPE<span className="slash-red">/</span>VAK
+            Activer <ScopeName />
             <span className="muted small" style={{ display: 'block' }}>
               Grossit le centre de l'écran par-dessus le jeu tant que tu maintiens le bouton choisi.
             </span>

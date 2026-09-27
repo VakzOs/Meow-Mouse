@@ -409,3 +409,12 @@ export function Hint({ text }: { text: string }) {
     </>
   )
 }
+
+/** « SCOPE/VAK » dans la police du logo (grasse, élargie), slash rouge. */
+export function ScopeName() {
+  return (
+    <span className="logo">
+      SCOPE<span className="slash-red">/</span>VAK
+    </span>
+  )
+}
