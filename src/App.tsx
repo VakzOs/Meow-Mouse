@@ -113,6 +113,8 @@ const store = {
 
 const NAMES_KEY = 'pulsar-vak:noms-profils'
 const CHARGE_RATE_KEY = 'pulsar-vak:vitesse-charge'
+/** Rafraîchissement de la barre de signal (moyenne des mesures reçues entre deux). */
+const SIGNAL_EVERY_MS = 4000
 const DISCHARGE_KEY = 'pulsar-vak:decharge'
 const DISCHARGE_RATE_KEY = 'pulsar-vak:vitesse-decharge'
 const loadDischarge = (): DischargePoint[] => {
@@ -173,8 +175,20 @@ export default function App() {
   const [autoConfig, setAutoConfig] = useState<AutoConfig | null>(null)
   const [foreground, setForeground] = useState('')
   const [update, setUpdate] = useState<UpdateState | null>(null)
-  /** Qualité du signal sans fil (0-100), envoyée par le dongle environ une fois par seconde. */
+  /**
+   * Qualité du signal sans fil (0-100). Le dongle l'envoie environ une fois par
+   * seconde ; on affiche la moyenne toutes les 4 s pour que la barre ne saute pas.
+   */
   const [signal, setSignal] = useState<{ percent: number; at: number } | null>(null)
+  const signalReadings = useRef<number[]>([])
+  useEffect(() => {
+    const t = setInterval(() => {
+      const r = signalReadings.current
+      signalReadings.current = []
+      if (r.length) setSignal({ percent: Math.round(r.reduce((a, b) => a + b, 0) / r.length), at: Date.now() })
+    }, SIGNAL_EVERY_MS)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     store.set('pulsar-vak:theme', dark ? 'sombre' : 'clair')
@@ -424,7 +438,10 @@ export default function App() {
     let logged = false
     const onReport = (e: HIDInputReportEvent) => {
       const ev = parseDongleEvent(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength))
-      if (ev?.kind === 'signal') return setSignal({ percent: Math.min(100, ev.percent), at: Date.now() })
+      if (ev?.kind === 'signal') {
+        signalReadings.current.push(Math.min(100, ev.percent))
+        return
+      }
       if (ev?.kind !== 'dpi') return
       const f = fusionRef.current
       if (!f || f.demo) return
@@ -447,6 +464,7 @@ export default function App() {
     })().catch((e) => addLog('info', `Événements DPI indisponibles : ${e instanceof Error ? e.message : String(e)}`))
     return () => {
       setSignal(null)
+      signalReadings.current = []
       dev?.removeEventListener('inputreport', onReport)
       if (openedHere) dev?.close().catch(() => {})
     }
@@ -650,7 +668,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} signal={signal && now - signal.at < 5000 ? signal.percent : null} />
+        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} signal={signal && now - signal.at < 2.5 * SIGNAL_EVERY_MS ? signal.percent : null} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
