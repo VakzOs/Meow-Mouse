@@ -1,4 +1,4 @@
-// Bulle affichée en bas de l'écran quand le palier DPI ou le profil change
+// Bulle affichée en bas de l'écran quand le DPI ou le profil change
 // (fenêtre transparente, jamais active, les clics passent au travers).
 // Tout le texte passe par textContent : un nom de profil n'est jamais du HTML.
 
@@ -19,6 +19,7 @@ const OSD_HTML = `<!doctype html>
   .main { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   .unit { font-size: 14px; font-weight: 600; color: #a8a8a2; margin-left: -8px; }
   .sub { font-size: 13px; color: #a8a8a2; white-space: nowrap; }
+  .sub:empty { display: none; }
 </style></head><body>
 <div class="pill" id="p">
   <svg viewBox="0 0 240 260"><path d="M168 0h52L72 260H20z"/></svg>
@@ -34,7 +35,7 @@ const OSD_HTML = `<!doctype html>
     if (dpi && p.color) $('dot').style.background = p.color
     $('main').textContent = dpi ? String(p.dpi) : String(p.name)
     $('unit').textContent = dpi ? 'DPI' : ''
-    $('sub').textContent = dpi ? 'palier ' + p.stage + (p.count ? '/' + p.count : '') : 'profil ' + p.profile
+    $('sub').textContent = dpi ? '' : 'profil ' + p.profile
     const el = $('p')
     el.classList.remove('on')
     void el.offsetWidth // relance l'animation
