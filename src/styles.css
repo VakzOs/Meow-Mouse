@@ -455,3 +455,15 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
   /* Appli : sous la barre de titre (32 px), pour que la barre de défilement ne passe pas dessous. */
   .shell.framed .main { margin-top: 32px; height: calc(100vh - 32px); padding-top: 8px; }
 }
+/* SCRIPT/VAK : accent vert sur sa page. */
+.slash-green { color: #22c55e; }
+.bg-slash.green { fill: #22c55e; }
+.scriptvak { --accent: #1f9d55; --accent-text: #17803f; }
+.theme.dark .scriptvak { --accent: #3ecf6e; --accent-text: #4ade80; }
+.theme.dark .scriptvak .sw:checked::after { background: #1a1a18; }
+.script-row.selected { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.script-name { font-size: 14px; color: var(--text); margin: 0; }
+.script-active { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); background: transparent; padding: 0; cursor: pointer; flex: none; }
+.script-active.on { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 4px, transparent 5px); cursor: default; }
+.scriptvak .tag { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
+.scriptvak input[type='checkbox']:not(.sw) { accent-color: var(--accent); }

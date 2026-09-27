@@ -77,17 +77,37 @@ export interface OpenWindow {
 
 export type ScriptButton = 'R' | 'M' | 'X1' | 'X2'
 
-export interface ScriptConfig {
-  enabled: boolean
+/** Un script de SCRIPT/VAK (plusieurs par profil, un seul actif). */
+export interface ScriptItem {
+  id: string
+  name: string
   /** Boutons dont le clic d'origine est bloqué (le script les reçoit quand même). */
   block: ScriptButton[]
+  /** Raccourci global qui rend ce script actif ('' = aucun). */
+  key: string
   code: string
+}
+
+export interface ProfileScripts {
+  /** SCRIPT/VAK actif sur ce profil. */
+  enabled: boolean
+  /** Script lancé quand le profil est actif. */
+  active: string | null
+  scripts: ScriptItem[]
+}
+
+/** Raccourcis globaux : script suivant, activer / désactiver les scripts du profil en cours. */
+export interface ScriptKeys {
+  cycle: string
+  toggle: string
 }
 
 export interface ScriptStatus {
   profile: number
   running: boolean
   error: string | null
+  scriptId?: string | null
+  scriptName?: string
 }
 
 export interface ScriptLogLine {
@@ -97,8 +117,19 @@ export interface ScriptLogLine {
 }
 
 export interface ScriptsApi {
-  get(): Promise<{ profiles: Record<number, ScriptConfig>; status: ScriptStatus; log: ScriptLogLine[]; windows: boolean }>
-  save(profile: number, cfg: ScriptConfig): Promise<ScriptConfig>
+  get(): Promise<{
+    profiles: Record<number, ProfileScripts>
+    keys: ScriptKeys
+    keysFailed: string[]
+    status: ScriptStatus
+    log: ScriptLogLine[]
+    windows: boolean
+  }>
+  saveProfile(profile: number, cfg: ProfileScripts): Promise<ProfileScripts>
+  setKeys(keys: ScriptKeys): Promise<ScriptKeys>
+  activate(profile: number, id: string): Promise<void>
+  /** Script changé ou (dés)activé par raccourci (sans le code). */
+  onLibrary(cb: (l: { profiles: Record<number, Omit<ProfileScripts, 'scripts'> & { scripts: Omit<ScriptItem, 'code'>[] }>; keysFailed: string[] }) => void): () => void
   restart(): Promise<void>
   clear(): Promise<void>
   /** Macros de la souris, jouables par PlayMacro("nom"). */

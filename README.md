@@ -62,9 +62,13 @@ retard ajouté, même à 8000 Hz). Le crochet souris global n'est installé que
 pour bloquer (bouton d'un script, molette pendant la loupe). En jeu, la
 batterie est relue toutes les 10 s.
 
-**Scripts Lua compatibles Logitech** (application seulement, section
-« Scripts Lua ») : un script par profil de la souris, lancé quand ce profil
-devient actif, comme les profils G HUB. Les scripts LGS / G HUB fonctionnent
+**SCRIPT/VAK — scripts Lua compatibles Logitech** (application seulement) :
+plusieurs scripts par profil de la souris (un seul actif), lancé quand ce
+profil devient actif, comme les profils G HUB. Changement à la volée par
+raccourcis globaux (un par script, « script suivant », « activer /
+désactiver »), avec une bulle à l'écran. Bibliothèque `scripts.json`
+version 2 (`electron/lua/library.cjs`), l'ancien format est repris
+automatiquement. Les scripts LGS / G HUB fonctionnent
 tels quels : `OnEvent` (PROFILE_ACTIVATED / DEACTIVATED,
 MOUSE_BUTTON_PRESSED / RELEASED, même numérotation des boutons), touches par
 nom ou scancode, clics, déplacements, molette, `Sleep`,

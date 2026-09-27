@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.27.0',
+    items: [
+      'Scripts Lua renommés SCRIPT/VAK (vert), placés au-dessus de SCOPE/VAK.',
+      'Plusieurs scripts par profil (nouveau, dupliquer, importer, supprimer), un seul actif à la fois ; tes scripts actuels sont repris en « Script 1 ».',
+      'Changement de script à la volée : un raccourci par script, « script suivant » et « activer / désactiver », avec une bulle à l’écran.',
+      'Une macro importée (Razer, Corsair, Bloody…) devient un nouveau script au lieu de remplacer l’actuel.',
+    ],
+  },
+  {
     version: '0.26.1',
     items: ['Seule la page défile : la barre latérale reste en place, et chaque section repart du haut.'],
   },

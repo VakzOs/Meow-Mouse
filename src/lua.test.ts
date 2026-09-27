@@ -125,10 +125,10 @@ describe('gestion des scripts par profil', () => {
     const sent: { channel: string; payload: { kind?: string; text?: string } }[] = []
     const dpi: number[] = []
     const host = new ScriptHost({ dir, send: (channel: string, payload: never) => sent.push({ channel, payload }), onDpi: (i: number) => dpi.push(i) })
-    host.save(2, {
+    host.saveProfile(2, {
       enabled: true,
-      block: ['X1', 'L'],
-      code: `function OnEvent(e, a) OutputLogMessage("%s %d", e, a) if e == "MOUSE_BUTTON_PRESSED" then SetMouseDPITableIndex(a) end end`,
+      active: 'a',
+      scripts: [{ id: 'a', name: 'Test', key: '', block: ['X1', 'L'], code: `function OnEvent(e, a) OutputLogMessage("%s %d", e, a) if e == "MOUSE_BUTTON_PRESSED" then SetMouseDPITableIndex(a) end end` }],
     })
     expect(host.profileConfig(2).block).toEqual(['X1'])
     await host.setProfile(1) // pas de script
@@ -167,7 +167,8 @@ describe('gestion des scripts : robustesse', () => {
     const host = new ScriptHost({ dir, send: () => {}, onDpi: () => {} })
     const sent: string[] = []
     host.helperSend = (l: string) => sent.push(l)
-    for (const p of [1, 2]) host.save(p, { enabled: true, block: [], code: `function OnEvent(e) if e == "PROFILE_ACTIVATED" then PressKey("lshift") PressMouseButton(1) end end` })
+    const code = `function OnEvent(e) if e == "PROFILE_ACTIVATED" then PressKey("lshift") PressMouseButton(1) end end`
+    for (const p of [1, 2]) host.saveProfile(p, { enabled: true, active: 'a', scripts: [{ id: 'a', name: 'Test', key: '', block: [], code }] })
     await Promise.all([host.setProfile(1), host.setProfile(2), host.setProfile(2)])
     await new Promise((r) => setTimeout(r, 300))
     let workers = 0
@@ -244,5 +245,38 @@ describe('macros de la souris jouées par un script', () => {
     expect(sent).toEqual(['k d 42 0', 'k d 72 1', 'k u 42 0', 'k u 72 1']) // tout est relâché
     host.onMacro('play', 'inconnue')
     expect(warns[0]).toContain('« TEST »')
+  })
+})
+
+describe('SCRIPT/VAK : plusieurs scripts par profil', () => {
+  it('reprend l’ancien script, change de script à chaud (suivant, activer/désactiver)', async () => {
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { ScriptHost } = require('../electron/lua/scripts.cjs')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-lua-'))
+    // Ancien format : un script par profil.
+    fs.writeFileSync(path.join(dir, 'scripts.json'), JSON.stringify({ 1: { enabled: true, block: ['X2'] } }))
+    fs.writeFileSync(path.join(dir, 'profil-1.lua'), 'function OnEvent(e) OutputLogMessage("A %s", e) end')
+    const sent: { channel: string; payload: { kind?: string; text?: string } }[] = []
+    const switches: { name: string; on: boolean }[] = []
+    const host = new ScriptHost({ dir, send: (channel: string, payload: never) => sent.push({ channel, payload }), onDpi: () => {}, onSwitch: (i: never) => switches.push(i) })
+    host.helperSend = () => {}
+    const prof = host.getAll().profiles[1]
+    expect(prof.scripts).toHaveLength(1)
+    expect(prof.scripts[0]).toMatchObject({ name: 'Script 1', block: ['X2'], code: 'function OnEvent(e) OutputLogMessage("A %s", e) end' })
+    host.saveProfile(1, { ...prof, scripts: [...prof.scripts, { id: 'b', name: 'Tir', key: '', block: [], code: 'function OnEvent(e) OutputLogMessage("B %s", e) end' }] })
+    await host.setProfile(1)
+    await new Promise((r) => setTimeout(r, 200))
+    host.cycle() // → « Tir »
+    await new Promise((r) => setTimeout(r, 400))
+    expect(host.status.scriptName).toBe('Tir')
+    host.toggle() // scripts désactivés
+    await new Promise((r) => setTimeout(r, 400))
+    expect(host.status.running).toBe(false)
+    expect(switches.map((s) => `${s.name}:${s.on}`)).toEqual(['Tir:true', 'Tir:false'])
+    const outs = sent.filter((s) => s.channel === 'script-log' && s.payload.kind === 'out').map((s) => s.payload.text)
+    expect(outs).toEqual(['A PROFILE_ACTIVATED', 'A PROFILE_DEACTIVATED', 'B PROFILE_ACTIVATED', 'B PROFILE_DEACTIVATED'])
+    await host.dispose()
   })
 })
