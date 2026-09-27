@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LIMITS } from './fusion/protocol'
-import { addWheel, buildReport, emptyWheel, fmtHz, statsFromStamps, type PollPoint, type PreciseStats, type WheelStats } from './testerReport'
+import { addWheel, buildReport, emptyWheel, fmtHz, minSpeedCm, statsFromStamps, type PollPoint, type PreciseStats, type WheelStats } from './testerReport'
 import { Hint } from './ui/common'
 import PollChart from './ui/tester/PollChart'
 import TraceZone from './ui/tester/TraceZone'
@@ -507,7 +507,7 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
           <div>
             <div className="muted small">
               Mesure précise
-              <Hint text="La souris est capturée 5 s en mouvement brut, comme dans un jeu : chaque rapport est compté, jusqu'à 8000 Hz. Bouge-la vite et en rond pendant la mesure ; Échap l'arrête." />
+              <Hint text="La souris est capturée 5 s en mouvement brut, comme dans un jeu : chaque rapport est compté, jusqu'à 8000 Hz. La fréquence vient de l'intervalle médian entre deux rapports. Bouge-la vite et en rond pendant la mesure ; Échap l'arrête." />
             </div>
             <div className="big">{fmtHz(shown?.hz ?? null)}</div>
           </div>
@@ -539,6 +539,13 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
         </div>
       </div>
 
+      {mouse?.pollingHz && mouse.dpi && mouse.pollingHz >= 2000 && (
+        <div className="tester-advice">
+          À {fmtHz(mouse.pollingHz)} et {mouse.dpi} DPI, la souris n'envoie un rapport que s'il y a du mouvement : pour la mesure précise, bouge-la
+          à plus de {Math.ceil(minSpeedCm(mouse.pollingHz, mouse.dpi))} cm/s en continu (grands cercles rapides), ou monte le DPI le temps du test.
+          {!crossOriginIsolated && ' Horodatages précis à 0,1 ms seulement dans la page web : la gigue y est approximative.'}
+        </div>
+      )}
       {advice && <div className="tester-advice">{advice}</div>}
 
       <div className="card-foot">

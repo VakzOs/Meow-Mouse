@@ -52,19 +52,29 @@ export interface PreciseStats {
 
 /**
  * Fréquence et régularité d'après les horodatages (ms) des rapports reçus.
+ * La fréquence vient de l'intervalle **médian** : les passages lents (la souris
+ * n'envoie un rapport que s'il y a du mouvement) ne la font pas baisser.
  * Les pauses (> 50 ms) ne comptent pas ; null s'il y a trop peu de rapports.
  */
 export function statsFromStamps(stamps: number[]): PreciseStats | null {
   const iv: number[] = []
   for (let i = 1; i < stamps.length; i++) {
     const d = stamps[i] - stamps[i - 1]
-    if (d >= 0 && d < 50) iv.push(d)
+    if (d > 0 && d < 50) iv.push(d)
   }
-  const total = iv.reduce((a, b) => a + b, 0)
-  if (iv.length < 20 || total <= 0) return null
-  const mean = total / iv.length
+  if (iv.length < 20) return null
+  const sorted = [...iv].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]
+  const mean = iv.reduce((a, b) => a + b, 0) / iv.length
   const sd = Math.sqrt(iv.reduce((a, d) => a + (d - mean) ** 2, 0) / iv.length)
-  return { n: iv.length, hz: 1000 / mean, sd: sd * 1000, regular: Math.max(0, Math.min(1, 1 - sd / mean)) }
+  // Régularité : part des intervalles à ±20 % de la médiane.
+  const regular = iv.filter((d) => Math.abs(d - median) <= median * 0.2).length / iv.length
+  return { n: iv.length, hz: 1000 / median, sd: sd * 1000, regular }
+}
+
+/** Vitesse (cm/s) sous laquelle la souris n'a pas du mouvement à envoyer à chaque rapport. */
+export function minSpeedCm(pollingHz: number, dpi: number): number {
+  return (pollingHz / dpi) * 2.54
 }
 
 // ── Graphique ──

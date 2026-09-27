@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addWheel, axisMax, buildReport, emptyWheel, statsFromStamps } from './testerReport'
+import { addWheel, axisMax, buildReport, emptyWheel, minSpeedCm, statsFromStamps } from './testerReport'
 
 describe('TEST/VAK', () => {
   it('repère un cran isolé à contresens (molette usée)', () => {
@@ -45,5 +45,12 @@ describe('TEST/VAK', () => {
     expect(s.sd).toBeCloseTo(0, 3)
     expect(s.regular).toBeCloseTo(1)
     expect(statsFromStamps([0, 1, 2])).toBeNull()
+  })
+  it('passages lents : la médiane garde la vraie fréquence', () => {
+    // 70 % des rapports à 125 µs, 30 % espacés (mouvement lent) : moyenne ~5 kHz, médiane 8 kHz.
+    const stamps: number[] = [0]
+    for (let i = 0; i < 1000; i++) stamps.push(stamps.at(-1)! + (i % 10 < 7 ? 0.125 : 0.5))
+    expect(statsFromStamps(stamps)!.hz).toBeCloseTo(8000, 0)
+    expect(minSpeedCm(8000, 800)).toBeCloseTo(25.4)
   })
 })
