@@ -16,6 +16,8 @@ export interface AutoConfig {
   rules: GameRule[]
   /** Bulle à l'écran au changement de palier DPI ou de profil. */
   osd?: boolean
+  /** Alerte batterie faible (sous 20 %, puis 10 %) : bulle à l'écran, notification Windows ou rien. */
+  batteryAlert?: 'bubble' | 'notification' | 'off'
   /** Raccourcis globaux pour changer de profil. */
   hotkeys?: boolean
   /** Raccourci de chaque profil (format Electron, '' = aucun). */
@@ -103,6 +105,8 @@ export interface DesktopApi {
   /** Ctrl + Alt + Maj + R : remise d'usine d'urgence des boutons. */
   onEmergencyReset(cb: () => void): () => void
   osd(p: OsdPayload): void
+  /** Montre l'alerte batterie telle qu'elle apparaîtra (bouton « Essayer »). */
+  testBatteryAlert(): void
   /** Profils dont le raccourci est déjà pris par une autre application. */
   hotkeysFailed(): Promise<number[]>
   /** Suspend les raccourcis pendant qu'on en saisit un nouveau. */

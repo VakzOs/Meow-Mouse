@@ -751,6 +751,32 @@ export default function App() {
             {section === 'btns' && <Buttons mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'led' && <Lighting mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
             {section === 'power' && <Power mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
+            {section === 'power' && desktop && autoConfig && (
+              <section className="card w-560">
+                <div className="row" style={{ borderTop: 'none', minHeight: 56 }}>
+                  <span>
+                    Alerte batterie faible
+                    <Hint text="Prévient quand la batterie passe sous 20 %, puis sous 10 %. Réglage de l'appli : pas besoin d'activer « Modifier »." />
+                  </span>
+                  <div className="inline">
+                    <Segmented
+                      label="Alerte batterie faible"
+                      className="inline"
+                      options={[
+                        { value: 'bubble', label: 'Bulle' },
+                        { value: 'notification', label: 'Notification' },
+                        { value: 'off', label: 'Aucune' },
+                      ]}
+                      value={autoConfig.batteryAlert ?? 'bubble'}
+                      onPick={(v) => saveAutoConfig({ ...autoConfig, batteryAlert: v })}
+                    />
+                    <button className="btn" disabled={(autoConfig.batteryAlert ?? 'bubble') === 'off'} onClick={() => desktop?.testBatteryAlert()}>
+                      Essayer
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
             {section === 'games' && autoConfig && <Games config={autoConfig} onChange={saveAutoConfig} foreground={foreground} activeProfile={snap.activeProfile} nameOf={nameOf} />}
             {section === 'scripts' && <Scripts profile={snap.activeProfile} nameOf={nameOf} />}
             {section === 'macros' && <Macros key={fusion.snap.activeProfile + (fusion.demo ? 'd' : 'r')} mouse={fusion.mouse} snap={snap} ro={ro} busy={locked} apply={apply} />}
@@ -902,6 +928,15 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
     )
   const model = view.identity.find((r) => r.label === 'Modèle')?.value ?? 'Souris Pulsar'
   const bat = battery ?? view.battery
+  // Qualité du signal sans fil (liaison souris-dongle), en bleu sous la batterie.
+  const signalMeter = signal !== null && (
+    <div className="meter signal" title="Signal sans fil entre la souris et le dongle. Faible : rapproche le dongle (rallonge USB).">
+      <div className="bar">
+        <div style={{ width: `${signal}%` }} />
+      </div>
+      <span>{signal} %</span>
+    </div>
+  )
   return (
     <div className="device-card">
       <div className="head">
@@ -919,6 +954,7 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
             </div>
             <span>{bat.level} %</span>
           </div>
+          {signalMeter}
           <span className="muted" style={{ fontSize: 11 }}>
             {bat.charging ? (
               <span className="charging">
@@ -944,26 +980,12 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
           </span>
         </>
       ) : (
-        <span className="muted" style={{ fontSize: 11 }}>Batterie non lue</span>
-      )}
-      {signal !== null && (
-        <span className={`signal ${signal < 50 ? 'weak' : ''}`} title="Qualité de la liaison sans fil entre la souris et le dongle. Faible : rapproche le dongle (rallonge USB).">
-          <SignalBars percent={signal} />
-          Signal {signal} %
-        </span>
+        <>
+          {signalMeter}
+          <span className="muted" style={{ fontSize: 11 }}>Batterie non lue</span>
+        </>
       )}
     </div>
-  )
-}
-
-function SignalBars({ percent }: { percent: number }) {
-  const on = Math.max(1, Math.ceil(percent / 25))
-  return (
-    <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => (
-        <rect key={i} x={i * 3.7} y={9 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" fill="currentColor" opacity={i < on ? 1 : 0.25} />
-      ))}
-    </svg>
   )
 }
 
