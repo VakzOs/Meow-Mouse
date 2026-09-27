@@ -8,6 +8,10 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.26.1',
+    items: ['Seule la page défile : la barre latérale reste en place, et chaque section repart du haut.'],
+  },
+  {
     version: '0.26.0',
     items: [
       'Moins de latence en jeu : les boutons de la souris sont lus en Raw Input, sans passer sur le trajet de la souris. Le crochet souris n’est plus installé que pour bloquer (molette pendant la loupe, bouton bloqué par un script).',

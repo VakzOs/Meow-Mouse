@@ -447,3 +447,11 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .bg-slash { transition: fill 0.3s; }
 .bg-slash.red { fill: #e5484d; }
 .bg-slash.yellow { fill: #f5c400; }
+/* Seule la zone de contenu défile ; la barre latérale reste fixe (grands écrans). */
+@media (min-width: 761px) {
+  .shell { height: 100vh; min-height: 0; overflow: hidden; }
+  .side { position: static; height: 100vh; }
+  .main { height: 100vh; overflow-y: auto; box-sizing: border-box; }
+  /* Appli : sous la barre de titre (32 px), pour que la barre de défilement ne passe pas dessous. */
+  .shell.framed .main { margin-top: 32px; height: calc(100vh - 32px); padding-top: 8px; }
+}

@@ -205,6 +205,12 @@ export default function App() {
   const [foreground, setForeground] = useState('')
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [news, setNews] = useState<Release[] | null>(null)
+  const mainRef = useRef<HTMLElement>(null)
+
+  // Nouvelle section : le contenu repart du haut.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 })
+  }, [section])
 
   // Après une mise à jour : les nouveautés depuis la dernière version vue.
   useEffect(() => {
@@ -768,7 +774,7 @@ export default function App() {
       <svg className={`bg-slash ${section === 'zoom' ? 'red' : section === 'cross' ? 'yellow' : ''}`} viewBox="0 0 240 260" aria-hidden="true">
         <path d="M168 0h52L72 260H20z" />
       </svg>
-      <main className="main">
+      <main className="main" ref={mainRef}>
         {fusion && snap && (
           <div className="topbar">
             <Segmented
