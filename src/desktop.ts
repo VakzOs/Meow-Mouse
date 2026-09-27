@@ -16,12 +16,36 @@ export interface AutoConfig {
   rules: GameRule[]
   /** Bulle à l'écran au changement de palier DPI ou de profil. */
   osd?: boolean
+  /** Loupe à l'écran (type Scope X). */
+  zoom?: ZoomConfig
   /** Alerte batterie faible (sous 20 %, puis 10 %) : bulle à l'écran, notification Windows ou rien. */
   batteryAlert?: 'bubble' | 'notification' | 'off'
   /** Raccourcis globaux pour changer de profil. */
   hotkeys?: boolean
   /** Raccourci de chaque profil (format Electron, '' = aucun). */
   hotkeyKeys?: string[]
+}
+
+export interface ZoomConfig {
+  enabled: boolean
+  /** Bouton de la souris qui déclenche la loupe, ou « key » (raccourci clavier). */
+  trigger: 'R' | 'M' | 'X1' | 'X2' | 'key'
+  /** Maintenir le bouton, ou un appui pour ouvrir et un pour fermer. */
+  mode: 'hold' | 'toggle'
+  /** Raccourci (format Electron) si trigger = « key ». */
+  key: string
+  factor: number
+  /** Diamètre (ou côté) en pixels. */
+  size: number
+  shape: 'circle' | 'square'
+  border: boolean
+  fps: 30 | 60 | 120 | 144
+  /** Seulement quand un jeu de la liste (section Jeux) est au premier plan. */
+  onlyGames: boolean
+}
+
+export const ZOOM_DEFAULT: ZoomConfig = {
+  enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true,
 }
 
 export type OsdPayload =
@@ -107,6 +131,8 @@ export interface DesktopApi {
   osd(p: OsdPayload): void
   /** Montre l'alerte batterie telle qu'elle apparaîtra (bouton « Essayer »). */
   testBatteryAlert(): void
+  /** Affiche la loupe 4 s (bouton « Essayer »). */
+  testZoom(): void
   /** Profils dont le raccourci est déjà pris par une autre application. */
   hotkeysFailed(): Promise<number[]>
   /** Suspend les raccourcis pendant qu'on en saisit un nouveau. */

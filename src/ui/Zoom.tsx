@@ -1,0 +1,162 @@
+import { useEffect, useState } from 'react'
+import { desktop, ZOOM_DEFAULT, type AutoConfig, type ZoomConfig } from '../desktop'
+import { captureHotkey, formatHotkey } from '../hotkeys'
+import { Hint, Range, Segmented, Select } from './common'
+
+const TRIGGERS: { value: ZoomConfig['trigger']; label: string }[] = [
+  { value: 'R', label: 'Clic droit' },
+  { value: 'M', label: 'Clic molette' },
+  { value: 'X2', label: 'Latéral avant' },
+  { value: 'X1', label: 'Latéral arrière' },
+  { value: 'key', label: 'Raccourci clavier' },
+]
+
+/** Scope/Vak : loupe à l'écran type Scope X (application de bureau). */
+export default function Zoom({ config, onChange }: { config: AutoConfig; onChange: (c: AutoConfig) => void }) {
+  const z: ZoomConfig = { ...ZOOM_DEFAULT, ...config.zoom }
+  const set = (patch: Partial<ZoomConfig>) => onChange({ ...config, zoom: { ...z, ...patch } })
+  const [capturing, setCapturing] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  // Saisie du raccourci : les raccourcis des profils sont suspendus pendant ce temps.
+  useEffect(() => {
+    if (!capturing) return
+    desktop?.pauseHotkeys(true)
+    const stop = () => setCapturing(false)
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const r = captureHotkey(e)
+      if (r === 'wait') return
+      if (r === 'cancel') return stop()
+      if ('error' in r) return setMessage(r.error)
+      if ((config.hotkeyKeys ?? []).includes(r.accelerator)) return setMessage('Déjà utilisé pour changer de profil')
+      setMessage(null)
+      set({ key: r.accelerator })
+      stop()
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', stop)
+      desktop?.pauseHotkeys(false)
+    }
+  }, [capturing])
+
+  const off = !z.enabled
+  const keyTrigger = z.trigger === 'key'
+
+  return (
+    <div className="stack" style={{ maxWidth: 960 }}>
+      <section className="card">
+        <div className="row" style={{ borderTop: 'none' }}>
+          <span>
+            Activer Scope<span className="slash-red">/</span>Vak
+            <span className="muted small" style={{ display: 'block' }}>
+              Grossit le centre de l'écran par-dessus le jeu tant que tu maintiens le bouton choisi.
+            </span>
+          </span>
+          <input className="sw" type="checkbox" aria-label="Activer Scope/Vak" checked={z.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+        </div>
+        <div className="row">
+          <span>Activation</span>
+          <div className="inline">
+            <Select value={z.trigger} label="Activation" minWidth={190} disabled={off} onChange={(v) => set({ trigger: v as ZoomConfig['trigger'], mode: v === 'key' ? 'toggle' : z.mode })}>
+              {TRIGGERS.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </Select>
+            {keyTrigger ? (
+              <button className={`btn hotkey ${capturing ? 'capturing' : ''}`} disabled={off} onClick={() => { setMessage(null); setCapturing(!capturing) }}>
+                {capturing ? 'Appuie sur la combinaison…' : z.key ? formatHotkey(z.key) : 'Choisir un raccourci'}
+              </button>
+            ) : (
+              <Segmented
+                label="Mode"
+                className="inline"
+                options={[{ value: 'hold', label: 'Maintenir' }, { value: 'toggle', label: 'Basculer' }]}
+                value={z.mode}
+                disabled={off}
+                onPick={(v) => set({ mode: v })}
+              />
+            )}
+          </div>
+        </div>
+        {message && (
+          <div className="row">
+            <span className="small" style={{ color: 'var(--warn-fg)' }}>{message}</span>
+          </div>
+        )}
+        <div className="row">
+          <span>
+            Seulement en jeu
+            <Hint text="La loupe ne marche que lorsqu'un jeu de la liste (section Jeux) est au premier plan : un clic droit sur le bureau ne l'ouvre pas, et l'écran n'est capturé qu'en jeu." />
+          </span>
+          <input className="sw" type="checkbox" aria-label="Seulement en jeu" disabled={off} checked={z.onlyGames} onChange={(e) => set({ onlyGames: e.target.checked })} />
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2>Apparence</h2>
+          <button className="btn inv" disabled={off || (keyTrigger && !z.key)} onClick={() => desktop?.testZoom()}>
+            Essayer (4 s)
+          </button>
+        </div>
+        <div className="row">
+          <span>Grossissement</span>
+          <Segmented
+            label="Grossissement"
+            className="inline"
+            options={[1.5, 2, 3, 4, 6, 8].map((f) => ({ value: f, label: `×${String(f).replace('.', ',')}` }))}
+            value={z.factor}
+            disabled={off}
+            onPick={(v) => set({ factor: v })}
+          />
+        </div>
+        <div className="row">
+          <span>Taille</span>
+          <div className="inline">
+            <Range value={z.size} min={120} max={800} width={220} disabled={off} format={(v) => `${Math.round(v / 10) * 10} px`} onCommit={(v) => set({ size: Math.round(v / 10) * 10 })} />
+          </div>
+        </div>
+        <div className="row">
+          <span>Forme</span>
+          <Segmented
+            label="Forme"
+            className="inline"
+            options={[{ value: 'circle', label: 'Rond' }, { value: 'square', label: 'Carré' }]}
+            value={z.shape}
+            disabled={off}
+            onPick={(v) => set({ shape: v })}
+          />
+        </div>
+        <div className="row">
+          <span>Contour bleu</span>
+          <input className="sw" type="checkbox" aria-label="Contour bleu" disabled={off} checked={z.border} onChange={(e) => set({ border: e.target.checked })} />
+        </div>
+        <div className="row">
+          <span>
+            Images par seconde
+            <Hint text="Fluidité de la loupe. Plus c'est haut, plus la capture de l'écran consomme (processeur et carte graphique)." />
+          </span>
+          <Segmented
+            label="Images par seconde"
+            className="inline"
+            options={[30, 60, 120, 144].map((f) => ({ value: f as ZoomConfig['fps'], label: String(f) }))}
+            value={z.fps}
+            disabled={off}
+            onPick={(v) => set({ fps: v })}
+          />
+        </div>
+        <div className="card-foot">
+          <span className="muted small">
+            Centrée sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Certains anti-triches ou
+            tournois interdisent les loupes : vérifie les règles du jeu.
+          </span>
+        </div>
+      </section>
+    </div>
+  )
+}

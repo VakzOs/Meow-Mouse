@@ -403,3 +403,4 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .meter.signal { margin-top: -2px; }
 .meter.signal .bar > div { background: var(--accent); }
 .meter.signal span { color: var(--accent-text); }
+.slash-red { color: #e5484d; }

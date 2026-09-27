@@ -14,6 +14,7 @@ import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type Disch
 import { desktop, profileFor, type AutoConfig, type FirmwareInfo, type UpdateState } from './desktop'
 import { hasEventChannel, parseDongleEvent } from './fusion/events'
 import Games from './ui/Games'
+import Zoom from './ui/Zoom'
 import Scripts from './ui/Scripts'
 import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
@@ -26,7 +27,7 @@ interface LogLine {
   msg: string
 }
 
-type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'scripts' | 'log' | 'tester'
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'zoom' | 'scripts' | 'log' | 'tester'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, polling rate et capteur.' },
@@ -35,14 +36,28 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
+  { id: 'zoom', label: 'Scope/Vak', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
-const NAV_SHOWN = NAV.filter((n) => (n.id !== 'games' && n.id !== 'scripts') || desktop)
+/** Nom affiché : « Scope/Vak » avec le slash en rouge (comme le bleu de PULSAR/VAK). */
+function Label({ text }: { text: string }) {
+  const i = text.indexOf('/')
+  if (i < 0) return <>{text}</>
+  return (
+    <span>
+      {text.slice(0, i)}
+      <span className="slash-red">/</span>
+      {text.slice(i + 1)}
+    </span>
+  )
+}
+
+const NAV_SHOWN = NAV.filter((n) => (n.id !== 'games' && n.id !== 'zoom' && n.id !== 'scripts') || desktop)
 const NEEDS_MOUSE: Section[] = ['perf', 'btns', 'led', 'power', 'macros', 'games', 'scripts']
 /** Sections qui n'écrivent pas de réglages (pas de « Lecture seule »). */
-const NO_WRITE: Section[] = ['games', 'scripts']
+const NO_WRITE: Section[] = ['games', 'zoom', 'scripts']
 
 const hex4 = (n: number) => '0x' + n.toString(16).padStart(4, '0').toUpperCase()
 
@@ -674,7 +689,7 @@ export default function App() {
           {NAV_SHOWN.map((n) => (
             <button key={n.id} aria-current={section === n.id ? 'page' : undefined} onClick={() => setSection(n.id)}>
               <Icon d={n.icon} />
-              {n.label}
+              <Label text={n.label} />
             </button>
           ))}
         </nav>
@@ -747,7 +762,9 @@ export default function App() {
 
         <div className="page-head">
           <div>
-            <h1>{current.label}</h1>
+            <h1>
+              <Label text={current.label} />
+            </h1>
             {(() => {
               const text = fusion && ro && NEEDS_MOUSE.includes(section) && !NO_WRITE.includes(section)
                 ? 'Lecture seule : rien ne sera écrit sur la souris. Active « Modifier » pour changer les réglages.'
@@ -844,6 +861,7 @@ export default function App() {
           />
         )}
 
+        {section === 'zoom' && desktop && autoConfig && <Zoom config={autoConfig} onChange={saveAutoConfig} />}
         {section === 'tester' && <MouseTester dpi={snap && !fusion?.demo ? snap.dpi.stages[snap.dpi.active - 1]?.x ?? null : null} debounce={snap && !fusion?.demo ? snap.debounceMs : null} />}
       </main>
 

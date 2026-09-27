@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Scope/Vak</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #lens { position: absolute; inset: 0; overflow: hidden; box-sizing: border-box; }
+  #lens.circle { border-radius: 50%; }
+  #lens.square { border-radius: 10px; }
+  /* Contour au-dessus de l'image (le canvas masquerait une ombre intérieure). */
+  #lens.border::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px #2f5bd3, inset 0 0 0 4px rgba(0, 0, 0, 0.45); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  video { display: none; }
+</style>
+</head>
+<body>
+<div id="lens"><canvas id="c"></canvas></div>
+<video id="v" muted playsinline></video>
+<script>
+  // Capture de l'écran principal, recadrée au centre et agrandie.
+  const video = document.getElementById('v')
+  const canvas = document.getElementById('c')
+  const lens = document.getElementById('lens')
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })
+  let shown = false
+  let src = null
+
+  window.zoomApi.onShown((on) => {
+    shown = on
+    if (on) draw()
+  })
+
+  function draw() {
+    if (!src || !video.videoWidth) return
+    const cfg = src.cfg
+    // La vidéo peut être à une autre échelle que l'écran : on raisonne en pixels vidéo.
+    const k = video.videoWidth / src.width
+    const lensPx = cfg.size * src.scale
+    const part = (lensPx / cfg.factor) * k
+    const sx = video.videoWidth / 2 - part / 2
+    const sy = video.videoHeight / 2 - part / 2
+    ctx.drawImage(video, sx, sy, part, part, 0, 0, canvas.width, canvas.height)
+  }
+
+  function loop() {
+    if (shown) draw()
+    video.requestVideoFrameCallback(loop)
+  }
+
+  ;(async () => {
+    src = await window.zoomApi.source()
+    const cfg = src.cfg
+    lens.className = `${cfg.shape} ${cfg.border ? 'border' : ''}`
+    canvas.width = Math.round(cfg.size * src.scale)
+    canvas.height = Math.round(cfg.size * src.scale)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        mandatory: {
+          chromeMediaSource: 'desktop',
+          chromeMediaSourceId: src.id,
+          minWidth: src.width, maxWidth: src.width,
+          minHeight: src.height, maxHeight: src.height,
+          maxFrameRate: cfg.fps,
+        },
+      },
+    })
+    video.srcObject = stream
+    await video.play()
+    video.requestVideoFrameCallback(loop)
+    window.zoomApi.ready()
+  })().catch((e) => console.error('Loupe :', e))
+</script>
+</body>
+</html>
