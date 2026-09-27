@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LIMITS } from './fusion/protocol'
 import { Hint } from './ui/common'
 
-// Testeur de souris : n'utilise que les événements du navigateur, aucune
+// TEST/VAK (testeur de souris) : n'utilise que les événements du navigateur, aucune
 // connexion à la souris n'est nécessaire.
 
 const BUTTONS = [
