@@ -107,7 +107,7 @@ palier DPI change (événement envoyé par le dongle, `src/fusion/events.ts`) ou
 que le profil change (jeu, zone de notification). Désactivable dans « Jeux »
 ou le menu de la zone de notification. Invisible en plein écran exclusif.
 
-**Scope/Vak** (application) : loupe type Scope X. Tant qu'on maintient un
+**SCOPE/VAK** (application) : loupe type Scope X. Tant qu'on maintient un
 bouton (clic droit par défaut, ou molette, latéraux, raccourci clavier ; mode
 maintenir ou basculer), le centre de l'écran principal est grossi (×1,5 à ×8,
 rond ou carré, 120 à 800 px, 30 à 144 images/s) par-dessus le jeu. Capture
