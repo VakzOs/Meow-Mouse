@@ -59,6 +59,15 @@ export const ZOOM_DEFAULT: ZoomConfig = {
   enabled: false, trigger: 'R', mode: 'hold', key: '', factor: 2, size: 320, shape: 'circle', border: true, fps: 60, onlyGames: true, engine: 'native', wheel: true,
 }
 
+/** Statistiques d'une fenêtre de 250 ms : rapports reçus, intervalles moyen / min / max / écart type (µs). */
+export interface PollStats {
+  n: number
+  mean: number
+  min: number
+  max: number
+  sd: number
+}
+
 export type OsdPayload =
   | { kind: 'dpi'; dpi: number; stage: number; count: number; color: string | null }
   | { kind: 'profile'; profile: number; name: string }
@@ -177,6 +186,8 @@ export interface DesktopApi {
   testZoom(): void
   /** Affiche le réticule 4 s (bouton « Essayer »). */
   testCross(): void
+  /** TEST/VAK : fréquence d'envoi réelle mesurée par Windows (Raw Input), toutes les 250 ms. */
+  test: { measure(on: boolean): void; onPoll(cb: (s: PollStats) => void): () => void }
   /** Profils dont le raccourci est déjà pris par une autre application. */
   hotkeysFailed(): Promise<number[]>
   /** Suspend les raccourcis pendant qu'on en saisit un nouveau. */

@@ -468,3 +468,5 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .scriptvak .tag { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .scriptvak input[type='checkbox']:not(.sw) { accent-color: var(--accent); }
 .slash-blue { color: var(--accent-text); }
+.trace-zone { display: block; width: 100%; height: 320px; border-top: 1px solid var(--soft); cursor: crosshair; touch-action: none; --trace: #2f5bd3; }
+.theme.dark .trace-zone { --trace: #6f8df2; }

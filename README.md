@@ -154,9 +154,14 @@ appli est signalée. Désactivables aussi depuis la zone de notification.
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 
-**TEST/VAK — testeur de souris** (onglet dédié, sans connexion) : appuis et durée des 5
-boutons, crans de molette, détection des doubles-clics parasites (seuil
-réglable, 10 ms par défaut : un rebond de contacteur, pas un double-clic volontaire), debounce conseillé d'après les clics, mesure de la fréquence réelle et de sa régularité en mouvement, et mesure du DPI réel sur une distance connue (mouvement brut, sans l'accélération Windows).
+**TEST/VAK — testeur de souris** (onglet dédié, sans connexion) : appuis et
+durée des 5 boutons, doubles-clics parasites (seuil réglable, 10 ms par
+défaut), debounce conseillé ; molette avec détection des crans à contresens ;
+**fréquence réelle mesurée par Windows** (application : Raw Input dans
+l'assistant C#, jusqu'à 8000 Hz, avec maximum, gigue et régularité) et par le
+navigateur ; graphique de la fréquence sur 30 s ; zone de tracé (chaque
+rapport de la souris) ; DPI réel sur une distance connue ; rapport texte
+exportable.
 
 Deux protocoles, choisis automatiquement :
 

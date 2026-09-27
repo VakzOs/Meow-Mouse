@@ -917,7 +917,15 @@ export default function App() {
 
         {section === 'zoom' && desktop && autoConfig && <Zoom config={autoConfig} onChange={saveAutoConfig} />}
         {section === 'cross' && desktop && autoConfig && <Cross config={autoConfig} onChange={saveAutoConfig} />}
-        {section === 'tester' && <MouseTester dpi={snap && !fusion?.demo ? snap.dpi.stages[snap.dpi.active - 1]?.x ?? null : null} debounce={snap && !fusion?.demo ? snap.debounceMs : null} />}
+        {section === 'tester' && (
+          <MouseTester
+            mouse={
+              snap && !fusion?.demo
+                ? { model: 'Feinmann F01', pollingHz: snap.pollingHz, dpi: snap.dpi.stages[snap.dpi.active - 1]?.x ?? null, debounceMs: snap.debounceMs }
+                : null
+            }
+          />
+        )}
       </main>
 
       {toast && (
