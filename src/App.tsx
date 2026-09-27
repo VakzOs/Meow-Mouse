@@ -36,12 +36,12 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'power', label: 'Énergie', icon: ICONS.power, subtitle: 'Mise en veille et économie de batterie.' },
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
-  { id: 'zoom', label: 'Scope/Vak', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
+  { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
   { id: 'scripts', label: 'Scripts Lua', icon: ICONS.scripts, subtitle: '' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
   { id: 'tester', label: 'Testeur de souris', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
 ]
-/** Nom affiché : « Scope/Vak » avec le slash en rouge (comme le bleu de PULSAR/VAK). */
+/** Nom affiché : « SCOPE/VAK » avec le slash en rouge (comme le bleu de PULSAR/VAK). */
 function Label({ text }: { text: string }) {
   const i = text.indexOf('/')
   if (i < 0) return <>{text}</>

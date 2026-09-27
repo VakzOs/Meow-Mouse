@@ -11,7 +11,7 @@ const TRIGGERS: { value: ZoomConfig['trigger']; label: string }[] = [
   { value: 'key', label: 'Raccourci clavier' },
 ]
 
-/** Scope/Vak : loupe à l'écran type Scope X (application de bureau). */
+/** SCOPE/VAK : loupe à l'écran type Scope X (application de bureau). */
 export default function Zoom({ config, onChange }: { config: AutoConfig; onChange: (c: AutoConfig) => void }) {
   const z: ZoomConfig = { ...ZOOM_DEFAULT, ...config.zoom }
   const set = (patch: Partial<ZoomConfig>) => onChange({ ...config, zoom: { ...z, ...patch } })
@@ -52,12 +52,12 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
       <section className="card">
         <div className="row" style={{ borderTop: 'none' }}>
           <span>
-            Activer Scope<span className="slash-red">/</span>Vak
+            Activer SCOPE<span className="slash-red">/</span>VAK
             <span className="muted small" style={{ display: 'block' }}>
               Grossit le centre de l'écran par-dessus le jeu tant que tu maintiens le bouton choisi.
             </span>
           </span>
-          <input className="sw" type="checkbox" aria-label="Activer Scope/Vak" checked={z.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <input className="sw" type="checkbox" aria-label="Activer SCOPE/VAK" checked={z.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
         </div>
         <div className="row">
           <span>Activation</span>
