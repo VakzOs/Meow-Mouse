@@ -28,6 +28,10 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   testBatteryAlert: () => ipcRenderer.send('battery:test'),
   testZoom: () => ipcRenderer.send('zoom:test'),
   testCross: () => ipcRenderer.send('cross:test'),
+  test: {
+    measure: (on) => ipcRenderer.send('test:measure', !!on),
+    onPoll: on('test-poll'),
+  },
   pauseHotkeys: (on) => ipcRenderer.send('hotkeys:pause', !!on),
   update: {
     get: () => ipcRenderer.invoke('update:get'),

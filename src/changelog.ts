@@ -8,6 +8,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.28.0',
+    items: [
+      'TEST/VAK : fréquence réelle mesurée par Windows (jusqu’à 8000 Hz), avec maximum, gigue et régularité.',
+      'TEST/VAK : graphique de la fréquence en direct sur 30 s.',
+      'TEST/VAK : zone de tracé pour voir lissage, angle snapping et tremblements du capteur.',
+      'TEST/VAK : détection des crans de molette à contresens (molette usée).',
+      'TEST/VAK : rapport exportable (fichier texte) avec tous les résultats.',
+    ],
+  },
+  {
     version: '0.27.1',
     items: ['Le testeur de souris s’appelle TEST/VAK (bleu, comme le logo).'],
   },

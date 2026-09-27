@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { desktop } from './desktop'
 import { LIMITS } from './fusion/protocol'
+import { addWheel, buildReport, emptyWheel, fmtHz, pollPoint, regularityOf, type PollPoint, type WheelStats } from './testerReport'
 import { Hint } from './ui/common'
+import PollChart from './ui/tester/PollChart'
+import TraceZone from './ui/tester/TraceZone'
 
 // TEST/VAK (testeur de souris) : n'utilise que les événements du navigateur, aucune
 // connexion à la souris n'est nécessaire.
@@ -107,7 +111,7 @@ export function adviseDebounce(all: ButtonStats[], current: number | null): stri
 }
 
 /** Mesure du DPI réel : clic maintenu le long d'une règle, en mouvement brut (pointer lock). */
-function DpiMeter({ expected }: { expected: number | null }) {
+function DpiMeter({ expected, onResults }: { expected: number | null; onResults: (r: number[]) => void }) {
   const [cm, setCm] = useState(10)
   const [phase, setPhase] = useState<'idle' | 'ready' | 'moving'>('idle')
   const [raw, setRaw] = useState(true)
@@ -177,6 +181,7 @@ function DpiMeter({ expected }: { expected: number | null }) {
     }
   }, [])
 
+  useEffect(() => onResults(results), [results])
   const last = results.at(-1) ?? null
   const avg = results.length ? results.reduce((a, b) => a + b, 0) / results.length : null
   const fmt = (v: number) => Math.round(v).toLocaleString('fr-FR')
@@ -241,13 +246,35 @@ function DpiMeter({ expected }: { expected: number | null }) {
   )
 }
 
-export default function MouseTester({ dpi = null, debounce = null }: { dpi?: number | null; debounce?: number | null }) {
+export interface TesterMouse {
+  model: string
+  pollingHz: number | null
+  dpi: number | null
+  debounceMs: number | null
+}
+
+function download(name: string, text: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | null }) {
+  const dpi = mouse?.dpi ?? null
+  const debounce = mouse?.debounceMs ?? null
   const [stats, setStats] = useState<Record<number, ButtonStats>>(() =>
     Object.fromEntries(BUTTONS.map((b) => [b.id, emptyStats()])),
   )
-  const [wheel, setWheel] = useState({ up: 0, down: 0, left: 0, right: 0 })
+  const [wheel, setWheel] = useState<WheelStats>(emptyWheel)
+  const [side, setSide] = useState({ left: 0, right: 0 })
   const [chatterMs, setChatterMs] = useState(DEFAULT_CHATTER_MS)
   const [rate, setRate] = useState<{ hz: number | null; peak: number | null; regular: number | null }>({ hz: null, peak: null, regular: null })
+  /** Fréquence mesurée par Windows (Raw Input, application de bureau) : 30 s de points. */
+  const [polls, setPolls] = useState<PollPoint[]>([])
+  const [dpiTrials, setDpiTrials] = useState<number[]>([])
+  const [now, setNow] = useState(() => Date.now())
   const zone = useRef<HTMLDivElement>(null)
   const stamps = useRef<number[]>([])
   const chatterRef = useRef(chatterMs)
@@ -255,9 +282,27 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
 
   const reset = useCallback(() => {
     setStats(Object.fromEntries(BUTTONS.map((b) => [b.id, emptyStats()])))
-    setWheel({ up: 0, down: 0, left: 0, right: 0 })
+    setWheel(emptyWheel())
+    setSide({ left: 0, right: 0 })
     setRate({ hz: null, peak: null, regular: null })
+    setPolls([])
     stamps.current = []
+  }, [])
+
+  // Application de bureau : mesure par Windows tant que la page est ouverte.
+  useEffect(() => {
+    if (!desktop) return
+    desktop.test.measure(true)
+    const off = desktop.test.onPoll((s) => {
+      const t = Date.now()
+      setPolls((p) => [...p.filter((x) => x.t > t - 30_000), pollPoint(s, t)])
+    })
+    const clock = setInterval(() => setNow(Date.now()), 250)
+    return () => {
+      off()
+      clearInterval(clock)
+      desktop?.test.measure(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -276,12 +321,9 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
     const block = (e: Event) => e.preventDefault()
     const wheelEv = (e: WheelEvent) => {
       e.preventDefault()
-      setWheel((w) => ({
-        up: w.up + (e.deltaY < 0 ? 1 : 0),
-        down: w.down + (e.deltaY > 0 ? 1 : 0),
-        left: w.left + (e.deltaX < 0 ? 1 : 0),
-        right: w.right + (e.deltaX > 0 ? 1 : 0),
-      }))
+      const t = e.timeStamp
+      if (e.deltaY) setWheel((w) => addWheel(w, t, e.deltaY > 0 ? 1 : -1))
+      if (e.deltaX) setSide((w) => ({ left: w.left + (e.deltaX < 0 ? 1 : 0), right: w.right + (e.deltaX > 0 ? 1 : 0) }))
     }
     // pointerrawupdate (Chrome) arrive à la fréquence réelle de la souris ;
     // à défaut, les événements « coalescés » de pointermove.
@@ -304,6 +346,12 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
       const recent = stamps.current.filter((t) => performance.now() - t < 500)
       const hz = estimateRate(recent)
       setRate((r) => ({ hz, peak: hz && (!r.peak || hz > r.peak) ? hz : r.peak, regular: hz ? regularity(recent) : r.regular }))
+      // Navigateur seul (page web) : le graphique suit la mesure du navigateur.
+      if (!desktop && hz) {
+        const t = Date.now()
+        setPolls((p) => [...p.filter((x) => x.t > t - 30_000), { t, hz, sd: 0, max: 0 }])
+      }
+      if (!desktop) setNow(Date.now())
     }, 250)
     return () => {
       el.removeEventListener('mousedown', down)
@@ -316,9 +364,29 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
     }
   }, [])
 
-  const fmtHz = (hz: number | null) => (hz === null ? '—' : hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 1950 ? 0 : 1)} kHz` : `${Math.round(hz)} Hz`)
-
   const advice = adviseDebounce(Object.values(stats), debounce !== null && debounce >= 0 ? debounce : null)
+  // Mesure Windows : dernier point récent, maximum et régularité sur les 30 s.
+  const lastPoll = desktop ? polls.at(-1) : undefined
+  const live = lastPoll && now - lastPoll.t < 1000 ? lastPoll : null
+  const peak = desktop && polls.length ? Math.max(...polls.map((p) => p.hz)) : null
+  const meanSd = polls.length ? polls.reduce((a, p) => a + p.sd, 0) / polls.length : 0
+  const meanUs = polls.length ? polls.reduce((a, p) => a + 1e6 / p.hz, 0) / polls.length : 0
+  const regular = desktop && polls.length ? regularityOf({ mean: meanUs, sd: meanSd }) : null
+
+  const exportReport = () => {
+    const text = buildReport({
+      date: new Date(),
+      app: `pulsar-vak ${__APP_VERSION__}`,
+      mouse,
+      windows: desktop && polls.length ? { hz: 1e6 / meanUs, peak: peak ?? 0, sd: meanSd, regular: regular ?? 0 } : null,
+      browser: rate,
+      buttons: BUTTONS.map((b) => ({ label: b.label, presses: stats[b.id].presses, chatters: stats[b.id].chatters, minGap: stats[b.id].minGap })),
+      wheel,
+      dpiTrials,
+      advice,
+    })
+    download(`test-vak-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`, text)
+  }
 
   return (
     <div className="stack" style={{ maxWidth: 1000 }}>
@@ -342,47 +410,71 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
                 </div>
                 {s.chatters > 0 && (
                   <div className="chatter">
-                    ⚠ {s.chatters} double-clic{s.chatters > 1 ? 's' : ''} parasite{s.chatters > 1 ? 's' : ''}
+                    {s.chatters} double-clic{s.chatters > 1 ? 's' : ''} parasite{s.chatters > 1 ? 's' : ''}
                   </div>
                 )}
               </div>
             )
           })}
-          <div className="test-btn">
+          <div className={`test-btn ${wheel.reversals ? 'warn' : ''}`}>
             <div className="name">Molette</div>
             <div className="count">
               ↑ {wheel.up} · ↓ {wheel.down}
             </div>
             <div className="muted small">
-              {wheel.left + wheel.right > 0
-                ? `← ${wheel.left} · → ${wheel.right}`
+              {side.left + side.right > 0
+                ? `← ${side.left} · → ${side.right}`
                 : wheel.up + wheel.down > 0
                   ? 'crans détectés'
                   : 'fais tourner la molette'}
             </div>
+            {wheel.reversals > 0 && (
+              <div className="chatter">
+                {wheel.reversals} cran{wheel.reversals > 1 ? 's' : ''} à contresens
+              </div>
+            )}
           </div>
         </div>
 
         <div className="test-rate">
+          {desktop && (
+            <div>
+              <div className="muted small">
+                Fréquence réelle (Windows)
+                <Hint text="Comptée par Windows à chaque rapport de la souris (Raw Input) : fiable jusqu'à 8000 Hz, contrairement au navigateur. Bouge la souris en continu." />
+              </div>
+              <div className="big">{fmtHz(live?.hz ?? null)}</div>
+            </div>
+          )}
+          {desktop && (
+            <div>
+              <div className="muted small">Maximum</div>
+              <div className="big">{fmtHz(peak)}</div>
+            </div>
+          )}
+          {desktop && (
+            <div>
+              <div className="muted small">
+                Gigue
+                <Hint text="Écart type entre deux rapports. Faible (quelques µs à quelques dizaines de µs) = liaison stable ; élevé = interférences, dongle trop loin ou port USB saturé." />
+              </div>
+              <div className="big">{live ? `±${Math.round(live.sd)} µs` : '—'}</div>
+            </div>
+          )}
           <div>
-            <div className="muted small">Fréquence mesurée</div>
+            <div className="muted small">
+              {desktop ? 'Navigateur' : 'Fréquence mesurée'}
+              {!desktop && <Hint text="Mesure du navigateur : au-delà de 1000 Hz, Chrome peut plafonner, c'est normal. L'application de bureau mesure la fréquence réelle par Windows." />}
+            </div>
             <div className="big">{fmtHz(rate.hz)}</div>
-          </div>
-          <div>
-            <div className="muted small">Maximum</div>
-            <div className="big">{fmtHz(rate.peak)}</div>
           </div>
           <div>
             <div className="muted small">
               Régularité
-              <Hint text="Part des envois arrivés au rythme attendu (à ±20 %). Au-dessus de 90 %, la liaison est stable ; plus bas, rapproche le dongle de la souris (rallonge USB) ou baisse le polling rate." />
+              <Hint text="Au-dessus de 90 %, la liaison est stable ; plus bas, rapproche le dongle de la souris (rallonge USB) ou baisse le polling rate." />
             </div>
-            <div className="big">{rate.regular === null ? '—' : `${Math.round(rate.regular * 100)} %`}</div>
+            <div className="big">{(regular ?? rate.regular) === null ? '—' : `${Math.round((regular ?? rate.regular)! * 100)} %`}</div>
           </div>
-          <p className="muted small">
-            Bouge la souris vite et en rond dans cette zone. La mesure dépend du navigateur et de l'écran :
-            au-delà de 1000 Hz, Chrome peut plafonner, c'est normal.
-          </p>
         </div>
       </div>
 
@@ -403,12 +495,25 @@ export default function MouseTester({ dpi = null, debounce = null }: { dpi?: num
           ms. Un rebond de contacteur dure quelques ms ; un double-clic volontaire, même à deux doigts,
           reste en général au-dessus de 10 ms. « Écart min » montre ton plus rapide.
         </label>
-        <button className="btn" onClick={reset}>
-          Remettre à zéro
-        </button>
+        <div className="inline">
+          <button className="btn" onClick={reset}>
+            Remettre à zéro
+          </button>
+          <button className="btn inv" onClick={exportReport}>
+            Exporter le rapport
+          </button>
+        </div>
       </div>
     </section>
-    <DpiMeter expected={dpi} />
+    <section className="card" style={{ maxWidth: 1000 }}>
+      <div className="card-head">
+        <h2>Fréquence en direct</h2>
+        <span className="small muted">{desktop ? 'Mesurée par Windows (Raw Input)' : 'Mesurée par le navigateur'}</span>
+      </div>
+      <PollChart points={polls} now={now} source={desktop ? 'Windows' : 'navigateur'} />
+    </section>
+    <TraceZone />
+    <DpiMeter expected={dpi} onResults={setDpiTrials} />
     </div>
   )
 }
