@@ -241,3 +241,18 @@ describe('profils', () => {
     expect(() => parseAnyBackup(JSON.stringify(full))).toThrow('Profil n° 1')
   })
 })
+
+describe('relecture après changement de profil', () => {
+  it('attend que la souris annonce le nouveau profil avant de lire ses réglages', async () => {
+    const { m, dev } = writableMouse()
+    m.profileSettleMs = 0
+    await m.switchProfile(2)
+    // La souris annonce encore l'ancien profil deux fois.
+    const real = m.activeProfile.bind(m)
+    let stale = 2
+    m.activeProfile = async () => (stale-- > 0 ? 1 : real())
+    const snap = await m.readAll(2)
+    expect(snap.activeProfile).toBe(2)
+    expect(dev.profile).toBe(2)
+  })
+})

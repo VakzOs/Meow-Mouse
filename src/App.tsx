@@ -118,7 +118,8 @@ const DISCHARGE_RATE_KEY = 'pulsar-vak:vitesse-decharge'
 const loadDischarge = (): DischargePoint[] => {
   try {
     const v = JSON.parse(store.get(DISCHARGE_KEY) ?? '[]')
-    return Array.isArray(v) ? v : []
+    // Les versions 0.18-0.20 ont pu garder une lecture ratée à 255 % : on repart de zéro.
+    return Array.isArray(v) && v.every((p) => p && p.level >= 0 && p.level <= 100) ? v : []
   } catch {
     return []
   }
@@ -126,7 +127,9 @@ const loadDischarge = (): DischargePoint[] => {
 
 /** Autonomie restante (ms) : mesure en cours, sinon vitesse de la dernière décharge. */
 function remainingMs(points: DischargePoint[], level: number): number | null {
-  const rate = dischargeRate(points) ?? (Number(store.get(DISCHARGE_RATE_KEY)) || null)
+  // Moins de 5 min par % sur batterie : valeur faussée (ancienne lecture à 255 %), ignorée.
+  const saved = Number(store.get(DISCHARGE_RATE_KEY))
+  const rate = dischargeRate(points) ?? (saved >= 5 * 60_000 ? saved : null)
   return rate && level >= 0 ? rate * level : null
 }
 const loadNames = (): Record<number, string> => {
@@ -450,29 +453,22 @@ export default function App() {
     setAutoConfig(await desktop!.setConfig(c))
   }
 
-  const bat = fusion?.snap.battery
+  // Dernière batterie valide : une lecture ratée (souris occupée) ne fait pas sauter l'affichage.
+  const goodBattery = useRef<{ mouse: FeinmannF01; battery: FusionSnapshot['battery'] } | null>(null)
+  const snapBattery = fusion?.snap.battery
+  if (fusion && snapBattery && snapBattery.level >= 0 && snapBattery.level <= 100) goodBattery.current = { mouse: fusion.mouse, battery: snapBattery }
+  const bat = fusion && goodBattery.current?.mouse === fusion.mouse ? goodBattery.current.battery : undefined
   const remaining = bat && !bat.charging && bat.level >= 0 ? remainingMs(discharge, bat.level) : null
   const remainingText = remaining === null ? null : formatRemaining(remaining)
   useEffect(() => {
     desktop?.setStatus({
       profile: fusion && !fusion.demo ? fusion.snap.activeProfile : 0,
-      battery: fusion && !fusion.demo ? fusion.snap.battery?.level ?? null : null,
-      charging: !!fusion?.snap.battery?.charging,
+      battery: fusion && !fusion.demo ? bat?.level ?? null : null,
+      charging: !!bat?.charging,
       remaining: fusion && !fusion.demo ? remainingText : null,
       names,
     })
-  }, [fusion, names, remainingText])
-
-  // Changement de profil (jeu, zone de notification, onglets) : bulle à l'écran.
-  const shownProfile = useRef<{ mouse: FeinmannF01 | null; profile: number }>({ mouse: null, profile: 0 })
-  const activeProfileNow = fusion && !fusion.demo ? fusion.snap.activeProfile : 0
-  useEffect(() => {
-    const prev = shownProfile.current
-    shownProfile.current = { mouse: fusionMouse ?? null, profile: activeProfileNow }
-    // Pas à la connexion : seulement quand le profil change ensuite.
-    if (!activeProfileNow || prev.mouse !== fusionMouse || prev.profile === activeProfileNow) return
-    desktop?.osd({ kind: 'profile', profile: activeProfileNow, name: names[activeProfileNow]?.trim() || `Profil ${activeProfileNow}` })
-  }, [fusionMouse, activeProfileNow])
+  }, [fusion, names, remainingText, bat?.level, bat?.charging])
 
   // SetMouseDPITableIndex d'un script Lua : palier actif du profil en cours.
   useEffect(
@@ -550,6 +546,8 @@ export default function App() {
     if (target === null || target === fusion.snap.activeProfile || tried.current === key) return
     tried.current = key
     addLog('info', `Profil automatique : ${foreground} → profil ${target}`)
+    // Bulle au moment de la demande (raccourcis et zone de notification : affichée par l'appli de bureau).
+    desktop?.osd({ kind: 'profile', profile: target, name: nameOf(target) })
     switchRef.current(target)
   }, [autoConfig, foreground, fusion, busy, writing, addLog])
 
@@ -576,21 +574,49 @@ export default function App() {
     }
   }
 
+  // Changements de profil à la suite (raccourci pressé plusieurs fois, jeu…) :
+  // un seul à la fois, et seule la dernière demande arrivée entre-temps compte.
+  // Sans ça, la relecture d'un profil déjà quitté réaffichait l'ancien profil.
+  const switching = useRef(false)
+  const nextProfile = useRef<number | null>(null)
   const switchProfile = async (p: number) => {
     if (!fusion) return
+    if (switching.current) {
+      nextProfile.current = p
+      return
+    }
+    if (p === fusionRef.current?.snap.activeProfile) return
+    switching.current = true
     setWriting(true)
-    setToast({ kind: 'busy', text: `Passage à « ${nameOf(p)} »…` })
+    const mouse = fusion.mouse
+    const newer = (t: number) => {
+      const n = nextProfile.current
+      nextProfile.current = null
+      return n !== null && n !== t ? n : null
+    }
     try {
-      await fusion.mouse.switchProfile(p)
-      // Profil confirmé par la souris : l'afficher tout de suite, puis relire ses réglages.
-      setFusion((f) => (f ? { ...f, snap: { ...f.snap, activeProfile: p } } : f))
-      setToast({ kind: 'busy', text: `« ${nameOf(p)} » actif, lecture de ses réglages…` })
-      const snap = await fusion.mouse.readAll()
-      setFusion((f) => (f ? { ...f, snap } : f))
-      setToast({ kind: 'ok', text: `« ${nameOf(p)} » actif, réglages relus` })
+      let target: number | null = p
+      while (target !== null) {
+        const t: number = target
+        nextProfile.current = null
+        setToast({ kind: 'busy', text: `Passage à « ${nameOf(t)} »…` })
+        await mouse.switchProfile(t)
+        // Profil confirmé par la souris : l'afficher tout de suite, puis relire ses réglages.
+        setFusion((f) => (f && f.mouse === mouse ? { ...f, snap: { ...f.snap, activeProfile: t } } : f))
+        target = newer(t)
+        if (target !== null) continue
+        setToast({ kind: 'busy', text: `« ${nameOf(t)} » actif, lecture de ses réglages…` })
+        const snap = await mouse.readAll(t)
+        target = newer(t)
+        if (target !== null) continue // relecture périmée : on passe à la demande suivante
+        setFusion((f) => (f && f.mouse === mouse ? { ...f, snap } : f))
+        setToast({ kind: 'ok', text: `« ${nameOf(t)} » actif, réglages relus` })
+      }
     } catch (e) {
       setToast({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
     } finally {
+      switching.current = false
+      nextProfile.current = null
       setWriting(false)
     }
   }
@@ -620,7 +646,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} />
+        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
@@ -860,7 +886,7 @@ export default function App() {
   )
 }
 
-function DeviceCard({ view, snap, batteryAt, now, busy, charge, remaining }: { view: MouseView | null; snap?: FusionSnapshot; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null }) {
+function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaining }: { view: MouseView | null; snap?: FusionSnapshot; battery?: FusionSnapshot['battery']; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null }) {
   if (!view)
     return (
       <div className="device-card">
@@ -871,7 +897,7 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge, remaining }: { v
       </div>
     )
   const model = view.identity.find((r) => r.label === 'Modèle')?.value ?? 'Souris Pulsar'
-  const bat = snap?.battery ?? view.battery
+  const bat = battery ?? view.battery
   return (
     <div className="device-card">
       <div className="head">
@@ -903,7 +929,8 @@ function DeviceCard({ view, snap, batteryAt, now, busy, charge, remaining }: { v
               if (eta !== null) return ` · 100 % dans ~${formatEta(eta)}`
               // Pas encore de mesure : vitesse de la dernière charge, si on la connaît.
               const saved = Number(store.get(CHARGE_RATE_KEY))
-              if (saved > 0) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))}`
+              // Moins de 15 s par % : valeur faussée (ancienne lecture à 255 %), ignorée.
+              if (saved >= 15_000) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))}`
               // Il faut voir passer un pourcentage entier : on dit où on en est.
               const seen = charge.length
               return seen <= 1 ? ' · estimation au prochain %…' : ' · estimation au % suivant…'

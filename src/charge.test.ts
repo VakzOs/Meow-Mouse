@@ -35,3 +35,10 @@ describe('vitesse de la dernière charge', () => {
     expect(etaFromRate(r, 52)).toBe(chargeEta(p, 52))
   })
 })
+
+describe('lecture ratée', () => {
+  it('ignore 255 % pendant la charge', () => {
+    const p = [{ t: 0, level: 50 }]
+    expect(addReading(p, 1000, 255)).toBe(p)
+  })
+})

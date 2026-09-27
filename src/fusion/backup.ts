@@ -309,13 +309,13 @@ export async function copyProfile(
   const backup = toBackup(source, 'copie de profil')
   onStep(`Passage au profil ${target}`, 0, 1)
   await mouse.switchProfile(target)
-  const dest = await mouse.readAll()
+  const dest = await mouse.readAll(target)
   const changes = diffBackup(dest, backup)
   for (const [i, c] of changes.entries()) {
     onStep(c.label, i + 1, changes.length)
     await c.apply(mouse, target)
   }
-  return { snapshot: await mouse.readAll(), applied: changes.length }
+  return { snapshot: await mouse.readAll(target), applied: changes.length }
 }
 
 // ── Sauvegarde des 6 profils dans un seul fichier ──
@@ -406,7 +406,7 @@ export async function readAllProfiles(
     for (let p = 1; p <= 6; p++) {
       onStep(p)
       if (p !== cur) cur = await mouse.switchProfile(p)
-      snaps.push(await mouse.readAll())
+      snaps.push(await mouse.readAll(p))
     }
   } finally {
     if (cur !== start) await mouse.switchProfile(start).catch(() => {})
@@ -430,7 +430,7 @@ export async function restoreProfiles(
     for (const b of backups) {
       onStep(`Profil ${b.profile} : lecture`)
       if (b.profile !== cur) cur = await mouse.switchProfile(b.profile)
-      const changes = diffBackup(await mouse.readAll(), b)
+      const changes = diffBackup(await mouse.readAll(b.profile), b)
       for (const [i, c] of changes.entries()) {
         onStep(`Profil ${b.profile} : ${i + 1}/${changes.length} ${c.label}`)
         await c.apply(mouse, b.profile)
@@ -440,5 +440,5 @@ export async function restoreProfiles(
   } finally {
     if (cur !== start) await mouse.switchProfile(start).catch(() => {})
   }
-  return { snapshot: await mouse.readAll(), applied }
+  return { snapshot: await mouse.readAll(start), applied }
 }

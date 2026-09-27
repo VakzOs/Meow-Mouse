@@ -34,4 +34,9 @@ describe('autonomie sur batterie', () => {
     expect(formatRemaining(31 * H)).toBe('31 h')
     expect(formatRemaining(53 * H)).toBe('2 j 5 h')
   })
+
+  it('ignore une lecture ratée à 255 %', () => {
+    const p = [{ t: 0, level: 80 }, { t: H, level: 79 }]
+    expect(addDischarge(p, 2 * H, 255)).toBe(p)
+  })
 })

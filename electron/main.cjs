@@ -83,7 +83,7 @@ function applyHotkeys(cfg = readConfig()) {
     let ok = false
     try {
       // Même chemin que le menu de la zone de notification.
-      ok = !hotkeysRegistered.includes(accel) && globalShortcut.register(accel, () => win?.webContents.send('tray-profile', p))
+      ok = !hotkeysRegistered.includes(accel) && globalShortcut.register(accel, () => requestProfile(p))
     } catch {
       ok = false // raccourci invalide
     }
@@ -252,8 +252,25 @@ async function askUpdate() {
 let osd = null
 let osdTimer = null
 
+/**
+ * Changement de profil demandé hors de la fenêtre (raccourci, zone de
+ * notification) : la bulle s'affiche tout de suite, sans attendre que la
+ * souris confirme (plusieurs secondes avec la relecture des réglages).
+ */
+function requestProfile(p) {
+  if (status.profile) showOsd({ kind: 'profile', profile: p, name: profileName(p) })
+  win?.webContents.send('tray-profile', p)
+}
+
+let lastOsd = { key: '', at: 0 }
+
 function showOsd(payload) {
   if (!readConfig().osd) return
+  // Même bulle déjà affichée à l'instant (demande, puis confirmation par la souris) : on ne la relance pas.
+  const key = payload.kind === 'profile' ? `profil:${payload.profile}` : `dpi:${payload.stage}:${payload.dpi}`
+  const now = Date.now()
+  if (key === lastOsd.key && now - lastOsd.at < 5000) return
+  lastOsd = { key, at: now }
   // Inutile quand on regarde déjà l'appli.
   if (win && win.isVisible() && win.isFocused()) return
   if (!osd || osd.isDestroyed()) {
@@ -360,7 +377,7 @@ function updateTray() {
         type: 'radio',
         checked: status.profile === p,
         enabled: !!status.profile,
-        click: () => win?.webContents.send('tray-profile', p),
+        click: () => requestProfile(p),
       })),
       { type: 'separator' },
       {

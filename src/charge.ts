@@ -13,6 +13,7 @@ const SLOW_FACTOR = 1.6
 
 /** Ajoute une lecture : ne garde que le premier moment de chaque nouveau niveau (hausse). */
 export function addReading(points: ChargePoint[], t: number, level: number): ChargePoint[] {
+  if (!(level >= 0 && level <= 100)) return points // lecture ratée (255 %)
   const last = points.at(-1)
   if (last && level <= last.level) return points
   return [...points, { t, level }].slice(-20)
