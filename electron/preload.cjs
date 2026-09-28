@@ -28,6 +28,12 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
   testBatteryAlert: () => ipcRenderer.send('battery:test'),
   testZoom: () => ipcRenderer.send('zoom:test'),
   testCross: () => ipcRenderer.send('cross:test'),
+  crossImages: {
+    list: () => ipcRenderer.invoke('cross:images'),
+    importFile: () => ipcRenderer.invoke('cross:importFile'),
+    fromWorkshop: (url) => ipcRenderer.invoke('cross:workshop', url),
+    remove: (file) => ipcRenderer.invoke('cross:removeImage', file),
+  },
   pauseHotkeys: (on) => ipcRenderer.send('hotkeys:pause', !!on),
   update: {
     get: () => ipcRenderer.invoke('update:get'),

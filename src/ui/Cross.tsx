@@ -1,5 +1,6 @@
-import { CROSS_DEFAULT, cleanCross, crosshairSvg, type CrossConfig, type CrossStyle } from '../crosshair'
-import { desktop, type AutoConfig } from '../desktop'
+import { useEffect, useState } from 'react'
+import { CROSS_DEFAULT, cleanCross, crossImageUrl, crosshairSvg, imageLayout, type CrossConfig, type CrossStyle } from '../crosshair'
+import { desktop, type AutoConfig, type CrossImage } from '../desktop'
 import { ColorInput, CrossName, Hint, Range, Segmented } from './common'
 
 const STYLES: { value: CrossStyle; label: string }[] = [
@@ -9,7 +10,175 @@ const STYLES: { value: CrossStyle; label: string }[] = [
   { value: 'dot', label: 'Point' },
   { value: 'circle', label: 'Cercle' },
   { value: 'circle-dot', label: 'Cercle + point' },
+  { value: 'none', label: 'Aucune' },
 ]
+
+const WORKSHOP_URL = 'https://steamcommunity.com/app/1366800/workshop/'
+
+type Size = { file: string; w: number; h: number }
+
+/** Image (point de visée au centre) puis réticule par-dessus, centrés dans le parent. */
+function CrossLayers({ c, svg, nat, onNat }: { c: CrossConfig; svg: string; nat: Size | null; onNat: (s: Size) => void }) {
+  const l = c.image && nat?.file === c.image ? imageLayout(c, nat.w, nat.h) : null
+  return (
+    <div className="cross-layers">
+      {c.image && (
+        <img
+          src={crossImageUrl(c.image)}
+          alt=""
+          style={l ? { width: l.w, height: l.h, marginLeft: l.dx, marginTop: l.dy, opacity: c.opacity / 100 } : { visibility: 'hidden' }}
+          onLoad={(e) => onNat({ file: c.image, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        />
+      )}
+      <div className="cross-svg" dangerouslySetInnerHTML={{ __html: svg }} />
+    </div>
+  )
+}
+
+/** Bibliothèque d'images : fichier, lien du Workshop Steam de Crosshair X, choix, point de visée. */
+function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Partial<CrossConfig>) => void }) {
+  const api = desktop?.crossImages
+  const [images, setImages] = useState<CrossImage[]>([])
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
+
+  const reload = async () => {
+    const r = await api?.list()
+    if (r?.ok) setImages(r.value)
+  }
+  useEffect(() => {
+    void reload()
+  }, [])
+
+  const added = (img: CrossImage | null) => {
+    if (!img) return
+    void reload()
+    set({ image: img.file, imageAx: 500, imageAy: 500, imageScale: 100 })
+    setMsg({
+      text: `« ${img.name} » ajoutée. Clique sur l'image pour choisir le point qui tombe au centre de l'écran.`,
+    })
+  }
+  const run = async <T,>(p: Promise<{ ok: true; value: T } | { ok: false; error: string }> | undefined, done: (v: T) => void) => {
+    if (!p) return
+    setBusy(true)
+    setMsg(null)
+    const r = await p
+    setBusy(false)
+    if (r.ok) done(r.value)
+    else setMsg({ text: r.error, error: true })
+  }
+  const remove = (img: CrossImage) =>
+    run(api?.remove(img.file), () => {
+      if (c.image === img.file) set({ image: '' })
+      void reload()
+    })
+  const aim = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const k = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000)
+    set({
+      imageAx: k((e.clientX - r.left) / r.width),
+      imageAy: k((e.clientY - r.top) / r.height),
+    })
+  }
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Image</h2>
+        <div className="inline">
+          <a className="btn" href={WORKSHOP_URL} target="_blank" rel="noreferrer">
+            Parcourir le Workshop
+          </a>
+          <button className="btn" disabled={off || busy} onClick={() => run(api?.importFile(), added)}>
+            Importer un fichier
+          </button>
+        </div>
+      </div>
+      <div className="row">
+        <span>
+          Lien du Workshop
+          <Hint text="Réticules du Workshop Steam de Crosshair X : ouvre un objet, copie son lien et colle-le ici. L'image d'aperçu de l'objet est récupérée : parfait pour les réticules image, moins pour ceux faits avec le Designer de Crosshair X (aperçu sur fond)." />
+        </span>
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(api?.fromWorkshop(link), (img) => {
+              setLink('')
+              added(img)
+            })
+          }}
+        >
+          <input
+            className="input"
+            style={{ width: 300 }}
+            placeholder="https://steamcommunity.com/sharedfiles/filedetails/?id=…"
+            aria-label="Lien du Workshop"
+            value={link}
+            disabled={off || busy}
+            onChange={(e) => setLink(e.target.value)}
+          />
+          <button className="btn inv" type="submit" disabled={off || busy || !link.trim()}>
+            {busy ? 'Ajout…' : 'Ajouter'}
+          </button>
+        </form>
+      </div>
+      {msg && <p className={`small cross-msg ${msg.error ? 'error' : 'muted'}`}>{msg.text}</p>}
+      <div className="cross-gallery" role="listbox" aria-label="Images">
+        <button role="option" aria-selected={!c.image} className={`cross-tile none ${!c.image ? 'on' : ''}`} disabled={off} onClick={() => set({ image: '' })}>
+          <span>Aucune</span>
+        </button>
+        {images.map((img) => (
+          <div key={img.file} className={`cross-tile ${c.image === img.file ? 'on' : ''}`}>
+            <button
+              role="option"
+              aria-selected={c.image === img.file}
+              title={img.name}
+              disabled={off}
+              onClick={() => set({ image: img.file, imageAx: 500, imageAy: 500 })}
+            >
+              <img src={crossImageUrl(img.file)} alt="" />
+              <span>{img.name}</span>
+            </button>
+            <button className="cross-del" aria-label={`Retirer ${img.name}`} title="Retirer" disabled={busy} onClick={() => void remove(img)}>
+              <svg viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 3l6 6M9 3l-6 6" />
+              </svg>
+            </button>
+          </div>
+        ))}
+      </div>
+      {c.image && (
+        <>
+          <div className="row">
+            <span>
+              Point de visée
+              <span className="muted small" style={{ display: 'block' }}>
+                Clique sur l'image : ce point tombe au centre de l'écran.
+              </span>
+            </span>
+            <button className="cross-aim" aria-label="Choisir le point de visée" disabled={off} onClick={aim}>
+              <img src={crossImageUrl(c.image)} alt="" />
+              <i
+                style={{
+                  left: `${c.imageAx / 10}%`,
+                  top: `${c.imageAy / 10}%`,
+                }}
+              />
+            </button>
+          </div>
+          <div className="row">
+            <span>Taille de l'image</span>
+            <div className="inline">
+              <Range value={c.imageScale} min={5} max={400} width={220} disabled={off} format={(v) => `${v} %`} onCommit={(v) => set({ imageScale: v })} />
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
 
 const SWATCHES = ['#ffd60a', '#00ff66', '#00e5ff', '#ff3b30', '#ff2bd6', '#ffffff']
 
@@ -20,6 +189,7 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
   const off = !c.enabled
   const chosen = config.rules.filter((r) => r.cross).map((r) => r.exe)
   const svg = crosshairSvg(c)
+  const [nat, setNat] = useState<Size | null>(null)
 
   return (
     <div className="stack cross" style={{ maxWidth: 960 }}>
@@ -43,7 +213,14 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
               </span>
             )}
           </span>
-          <input className="sw" type="checkbox" aria-label="Seulement dans les jeux choisis" disabled={off} checked={c.onlyGames} onChange={(e) => set({ onlyGames: e.target.checked })} />
+          <input
+            className="sw"
+            type="checkbox"
+            aria-label="Seulement dans les jeux choisis"
+            disabled={off}
+            checked={c.onlyGames}
+            onChange={(e) => set({ onlyGames: e.target.checked })}
+          />
         </div>
       </section>
 
@@ -55,9 +232,13 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
           </button>
         </div>
         <div className="cross-preview">
-          <div className="cross-scene" aria-label="Aperçu du réticule" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="cross-scene" aria-label="Aperçu du réticule">
+            <CrossLayers c={c} svg={svg} nat={nat} onNat={setNat} />
+          </div>
           <div className="cross-zoom" aria-hidden="true">
-            <div style={{ transform: 'scale(3)' }} dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="cross-x3">
+              <CrossLayers c={c} svg={svg} nat={nat} onNat={setNat} />
+            </div>
             <span className="muted small">×3</span>
           </div>
         </div>
@@ -65,23 +246,25 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
           <span>Forme</span>
           <Segmented label="Forme" className="inline" options={STYLES} value={c.style} disabled={off} onPick={(v) => set({ style: v })} />
         </div>
-        <div className="row">
-          <span>Couleur</span>
-          <div className="inline">
-            {SWATCHES.map((col) => (
-              <button
-                key={col}
-                className={`swatch ${c.color === col ? 'on' : ''}`}
-                style={{ background: col }}
-                aria-label={`Couleur ${col}`}
-                disabled={off}
-                onClick={() => set({ color: col })}
-              />
-            ))}
-            <ColorInput value={c.color} label="Couleur personnalisée" disabled={off} onCommit={(col) => set({ color: col })} />
+        {c.style !== 'none' && (
+          <div className="row">
+            <span>Couleur</span>
+            <div className="inline">
+              {SWATCHES.map((col) => (
+                <button
+                  key={col}
+                  className={`swatch ${c.color === col ? 'on' : ''}`}
+                  style={{ background: col }}
+                  aria-label={`Couleur ${col}`}
+                  disabled={off}
+                  onClick={() => set({ color: col })}
+                />
+              ))}
+              <ColorInput value={c.color} label="Couleur personnalisée" disabled={off} onCommit={(col) => set({ color: col })} />
+            </div>
           </div>
-        </div>
-        {c.style !== 'dot' && (
+        )}
+        {c.style !== 'dot' && c.style !== 'none' && (
           <div className="row">
             <span>{c.style.startsWith('circle') ? 'Rayon' : 'Longueur'}</span>
             <div className="inline">
@@ -89,7 +272,7 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
             </div>
           </div>
         )}
-        {c.style !== 'dot' && (
+        {c.style !== 'dot' && c.style !== 'none' && (
           <div className="row">
             <span>Épaisseur</span>
             <div className="inline">
@@ -119,20 +302,30 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
             <Range value={c.opacity} min={10} max={100} width={220} disabled={off} format={(v) => `${v} %`} onCommit={(v) => set({ opacity: v })} />
           </div>
         </div>
-        <div className="row">
-          <span>
-            Liseré noir
-            <Hint text="Fin contour noir autour du réticule : il reste visible sur les fonds clairs comme sombres." />
-          </span>
-          <input className="sw" type="checkbox" aria-label="Liseré noir" disabled={off} checked={c.outline} onChange={(e) => set({ outline: e.target.checked })} />
-        </div>
+        {c.style !== 'none' && (
+          <div className="row">
+            <span>
+              Liseré noir
+              <Hint text="Fin contour noir autour du réticule : il reste visible sur les fonds clairs comme sombres." />
+            </span>
+            <input
+              className="sw"
+              type="checkbox"
+              aria-label="Liseré noir"
+              disabled={off}
+              checked={c.outline}
+              onChange={(e) => set({ outline: e.target.checked })}
+            />
+          </div>
+        )}
         <div className="card-foot">
           <span className="muted small">
-            Centré sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Reste au-dessus de la loupe
-            SCOPE/VAK.
+            Centré sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Reste au-dessus de la loupe SCOPE/VAK.
           </span>
         </div>
       </section>
+
+      <ImageCard c={c} off={off} set={set} />
     </div>
   )
 }

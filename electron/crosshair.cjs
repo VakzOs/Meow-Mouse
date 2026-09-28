@@ -7,15 +7,17 @@ const path = require('node:path')
 const { BrowserWindow, ipcMain, screen } = require('electron')
 
 const BOX = 200 // même valeur que CROSS_BOX (src/crosshair.ts)
+const IMAGE_RE = /^[a-z0-9-]{1,60}\.(png|gif|webp|jpg)$/ // même règle que CROSS_IMAGE_RE
 
 /** Réglages gardés tels quels (validés par cleanCross à l'affichage) : seulement des valeurs simples. */
 function cleanCrossLoose(v) {
   const out = {}
   if (!v || typeof v !== 'object') return { enabled: false, onlyGames: true }
-  for (const k of ['enabled', 'onlyGames', 'style', 'color', 'size', 'thickness', 'gap', 'dot', 'outline', 'opacity']) {
+  for (const k of ['enabled', 'onlyGames', 'style', 'color', 'size', 'thickness', 'gap', 'dot', 'outline', 'opacity', 'imageScale', 'imageAx', 'imageAy']) {
     const x = v[k]
     if (typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 20)) out[k] = x
   }
+  if (typeof v.image === 'string' && IMAGE_RE.test(v.image)) out.image = v.image
   out.enabled = !!out.enabled
   out.onlyGames = out.onlyGames !== false
   return out
@@ -29,6 +31,23 @@ class CrossOverlay {
     this.cfg = cleanCrossLoose({})
     this.win = null
     this.testTimer = null
+    this.size = { w: BOX, h: BOX } // agrandie par la fenêtre quand il y a une image
+    ipcMain.on('cross:size', (e, sz) => {
+      if (!this.win || e.sender !== this.win.webContents || !sz) return
+      const ok = (n) => Number.isInteger(n) && n >= 50 && n <= 16000
+      if (!ok(sz.w) || !ok(sz.h) || (sz.w === this.size.w && sz.h === this.size.h)) return
+      this.size = { w: sz.w, h: sz.h }
+      const b = this.bounds()
+      this.win.setBounds(b)
+      const got = this.win.getBounds()
+      if (got.width !== b.width || got.height !== b.height) {
+        // Fenêtre transparente non redimensionnable refusée par Windows : on la recrée à la bonne taille.
+        const shown = this.win.isVisible()
+        this.win.destroy()
+        this.win = null
+        if (shown) this.show()
+      }
+    })
     ipcMain.on('cross:ready', (e) => {
       if (this.win && e.sender === this.win.webContents) this.win.webContents.send('cross:config', this.cfg)
     })
@@ -65,13 +84,17 @@ class CrossOverlay {
     return b.length >= 8 ? b.readBigUInt64LE(0).toString() : String(b.readUInt32LE(0))
   }
 
+  /** Fenêtre centrée sur l'écran principal, à la taille demandée (bornée par l'écran). */
+  bounds() {
+    const d = screen.getPrimaryDisplay().bounds
+    const w = Math.min(this.size.w, d.width - (d.width % 2))
+    const h = Math.min(this.size.h, d.height - (d.height % 2))
+    return { x: Math.round(d.x + (d.width - w) / 2), y: Math.round(d.y + (d.height - h) / 2), width: w, height: h }
+  }
+
   create() {
-    const d = screen.getPrimaryDisplay()
     this.win = new BrowserWindow({
-      x: Math.round(d.bounds.x + (d.bounds.width - BOX) / 2),
-      y: Math.round(d.bounds.y + (d.bounds.height - BOX) / 2),
-      width: BOX,
-      height: BOX,
+      ...this.bounds(),
       show: false,
       frame: false,
       transparent: true,
