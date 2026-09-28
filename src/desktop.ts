@@ -33,6 +33,15 @@ export interface AutoConfig {
   hotkeyKeys?: string[]
 }
 
+export interface CrossImage {
+  file: string
+  name: string
+  /** « workshop:<id> » pour un objet du Workshop, '' pour un fichier. */
+  source: string
+}
+
+export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
+
 export interface ZoomConfig {
   enabled: boolean
   /** Bouton de la souris qui déclenche la loupe, ou « key » (raccourci clavier). */
@@ -177,6 +186,13 @@ export interface DesktopApi {
   testZoom(): void
   /** Affiche le réticule 4 s (bouton « Essayer »). */
   testCross(): void
+  /** Bibliothèque d'images de réticule (fichiers et Workshop Steam de Crosshair X). */
+  crossImages: {
+    list(): Promise<IpcResult<CrossImage[]>>
+    importFile(): Promise<IpcResult<CrossImage | null>>
+    fromWorkshop(url: string): Promise<IpcResult<CrossImage>>
+    remove(file: string): Promise<IpcResult<void>>
+  }
   /** Profils dont le raccourci est déjà pris par une autre application. */
   hotkeysFailed(): Promise<number[]>
   /** Suspend les raccourcis pendant qu'on en saisit un nouveau. */

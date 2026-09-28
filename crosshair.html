@@ -5,11 +5,13 @@
     <title>CROSS/VAK</title>
     <style>
       html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
-      #c { position: absolute; inset: 0; }
-      #c svg { display: block; }
+      #c, #i { position: absolute; left: 50%; top: 50%; }
+      #c svg { display: block; transform: translate(-50%, -50%); }
+      #i[hidden] { display: none; }
     </style>
   </head>
   <body>
+    <img id="i" alt="" hidden />
     <div id="c"></div>
     <script type="module" src="/src/crosshair-overlay.ts"></script>
   </body>

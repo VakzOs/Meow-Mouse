@@ -426,6 +426,34 @@ html.dark::-webkit-scrollbar-thumb:active, html.dark ::-webkit-scrollbar-thumb:a
 .cross-scene { flex: 1; height: 200px; }
 .cross-zoom { width: 200px; height: 200px; flex: none; background: linear-gradient(180deg, #b9cfdc 0%, #b9cfdc 50%, #6e6a55 50%, #6e6a55 100%); }
 .cross-zoom > span { position: absolute; right: 8px; bottom: 6px; color: #fff; text-shadow: 0 1px 2px #000; }
+.cross-layers { position: relative; width: 0; height: 0; }
+.cross-layers > img { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; }
+.cross-svg { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); line-height: 0; }
+.cross-x3 { transform: scale(3); }
+.cross-msg { margin: 0; padding: 0 20px 12px; }
+.cross-msg.error { color: var(--bad); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.cross-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 14px 20px 18px; border-top: 1px solid var(--soft); }
+.cross-tile { position: relative; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--soft); }
+.cross-tile.on { border-color: var(--accent); }
+.cross-tile > button:first-child, .cross-tile.none { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 8px 6px;
+  background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.cross-tile > button:first-child { border: none; }
+.cross-tile.none { justify-content: center; min-height: 104px; color: var(--muted); background: var(--soft); }
+.cross-tile img { width: 72px; height: 72px; object-fit: contain;
+  background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 12px 12px; border-radius: 6px; }
+.cross-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cross-del { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 70%, transparent); display: none; place-items: center; }
+.cross-del svg { width: 10px; height: 10px; stroke: var(--bg, #fff); stroke-width: 1.8; fill: none; }
+.cross-tile:hover .cross-del, .cross-del:focus-visible { display: grid; }
+.cross-aim { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: crosshair; line-height: 0;
+  background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 14px 14px; }
+.cross-aim:disabled { cursor: default; opacity: 0.5; }
+.cross-aim img { max-width: 260px; max-height: 220px; display: block; }
+.cross-aim i { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none;
+  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat, linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 1px #000); }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); padding: 0; cursor: pointer; }
 .swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 .swatch:disabled { opacity: 0.4; cursor: default; }

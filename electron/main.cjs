@@ -16,6 +16,7 @@ const { dongleVersion, findFusion2 } = require('./firmware.cjs')
 const { OSD_HTML, OSD_SIZE } = require('./osd.cjs')
 const { ZoomOverlay, cleanZoom } = require('./zoom.cjs')
 const { CrossOverlay, cleanCrossLoose } = require('./crosshair.cjs')
+const crossImages = require('./cross-images.cjs')
 
 const VENDOR_IDS = [0x3710, 0x3554]
 const DIST = path.join(__dirname, '..', 'dist')
@@ -502,8 +503,11 @@ app.setAppUserModelId('fr.vakzos.pulsarvak')
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
-    const file = path.normalize(path.join(DIST, rel))
-    if (!file.startsWith(DIST)) return new Response('interdit', { status: 403 })
+    // Images de réticule importées (CROSS/VAK), rangées dans les données de l'appli.
+    const userCross = rel.startsWith('user-cross/') ? crossImages.filePath(rel.slice('user-cross/'.length)) : undefined
+    if (userCross === null) return new Response('interdit', { status: 403 })
+    const file = userCross || path.normalize(path.join(DIST, rel))
+    if (!userCross && !file.startsWith(DIST)) return new Response('interdit', { status: 403 })
     // Page « isolée » (COOP/COEP) : horodatages des événements à 5 µs au lieu de 0,1 ms,
     // nécessaire pour mesurer une souris 8 kHz (TEST/VAK). Tout est servi par app://, même origine.
     return net.fetch(pathToFileURL(file).toString()).then((res) => {
@@ -572,6 +576,17 @@ app.whenReady().then(() => {
   cross = new CrossOverlay({ isGame: isCrossGame, onWindow: () => zoom?.sendExclusions() })
   cross.configure(readConfig().cross)
   ipcMain.on('cross:test', () => cross.test())
+  const tryIpc = (fn) => async (...a) => {
+    try {
+      return { ok: true, value: await fn(...a) }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  }
+  ipcMain.handle('cross:images', tryIpc(() => crossImages.list()))
+  ipcMain.handle('cross:importFile', tryIpc((e) => crossImages.importFile(BrowserWindow.fromWebContents(e.sender))))
+  ipcMain.handle('cross:workshop', tryIpc((_e, url) => crossImages.fromWorkshop(url)))
+  ipcMain.handle('cross:removeImage', tryIpc((_e, file) => crossImages.remove(String(file))))
   ipcMain.handle('scripts:get', () => scripts.getAll())
   ipcMain.handle('scripts:saveProfile', (_e, p, cfg) => scripts.saveProfile(p, cfg))
   ipcMain.handle('scripts:setKeys', (_e, keys) => scripts.setKeys(keys))

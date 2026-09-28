@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.0',
+    items: [
+      'CROSS/VAK : réticules image. Colle le lien d’un réticule du Workshop Steam de Crosshair X, ou importe une image (PNG, GIF, WebP, JPEG).',
+      'CROSS/VAK : bibliothèque d’images, point de visée choisi d’un clic sur l’image, taille réglable ; la forme peut rester par-dessus ou être retirée (« Aucune »).',
+    ],
+  },
+  {
     version: '0.28.3',
     items: [
       'TEST/VAK : mesure précise comptée par tranches de 50 ms ; Windows livrant les rapports par paquets, l’ancien calcul montait à 9-11 kHz.',
