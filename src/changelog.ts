@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.28.3',
+    items: [
+      'TEST/VAK : mesure précise comptée par tranches de 50 ms ; Windows livrant les rapports par paquets, l’ancien calcul montait à 9-11 kHz.',
+      'Bulle batterie : l’alerte s’affiche à 20 % et 10 % pile (et plus seulement en dessous).',
+    ],
+  },
+  {
     version: '0.28.2',
     items: [
       'TEST/VAK : mesure précise calculée sur l’intervalle médian (les passages lents ne la font plus baisser) et horodatages à 5 µs dans l’appli.',
