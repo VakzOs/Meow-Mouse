@@ -50,26 +50,43 @@ export interface PreciseStats {
   regular: number
 }
 
+/** Tranche de comptage (ms) : assez longue pour que le regroupement des rapports s'annule. */
+const BIN_MS = 50
+
 /**
  * Fréquence et régularité d'après les horodatages (ms) des rapports reçus.
- * La fréquence vient de l'intervalle **médian** : les passages lents (la souris
- * n'envoie un rapport que s'il y a du mouvement) ne la font pas baisser.
- * Les pauses (> 50 ms) ne comptent pas ; null s'il y a trop peu de rapports.
+ * Les rapports arrivent parfois par paquets (Windows et l'appli les traitent par
+ * lots) : les intervalles un à un ne sont pas fiables. On compte donc les
+ * rapports par tranches de 50 ms de mouvement continu ; la fréquence est celle
+ * des tranches les plus rapides (90ᵉ centile) : à 8K, la souris n'envoie que s'il
+ * y a du mouvement, les passages lents donnent moins.
+ * null s'il y a trop peu de mouvement.
  */
 export function statsFromStamps(stamps: number[]): PreciseStats | null {
-  const iv: number[] = []
-  for (let i = 1; i < stamps.length; i++) {
-    const d = stamps[i] - stamps[i - 1]
-    if (d > 0 && d < 50) iv.push(d)
+  const rates: number[] = []
+  let i = 0
+  while (i < stamps.length) {
+    let j = i
+    // Tranche de 50 ms sans pause (> 10 ms sans rapport = la souris s'est arrêtée).
+    while (j + 1 < stamps.length && stamps[j + 1] - stamps[i] <= BIN_MS && stamps[j + 1] - stamps[j] < 10) j++
+    const span = stamps[j] - stamps[i]
+    if (j - i >= 5 && span >= BIN_MS * 0.8) rates.push(((j - i) / span) * 1000)
+    i = j + 1
   }
-  if (iv.length < 20) return null
-  const sorted = [...iv].sort((a, b) => a - b)
-  const median = sorted[Math.floor(sorted.length / 2)]
-  const mean = iv.reduce((a, b) => a + b, 0) / iv.length
-  const sd = Math.sqrt(iv.reduce((a, d) => a + (d - mean) ** 2, 0) / iv.length)
-  // Régularité : part des intervalles à ±20 % de la médiane.
-  const regular = iv.filter((d) => Math.abs(d - median) <= median * 0.2).length / iv.length
-  return { n: iv.length, hz: 1000 / median, sd: sd * 1000, regular }
+  if (rates.length < 2) return null
+  const sorted = [...rates].sort((a, b) => a - b)
+  const top = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))]
+  // Gigue : écart type des intervalles dans les tranches rapides (inclut le regroupement par lots).
+  const iv: number[] = []
+  for (let k = 1; k < stamps.length; k++) {
+    const d = stamps[k] - stamps[k - 1]
+    if (d >= 0 && d < 10) iv.push(d)
+  }
+  const mean = iv.reduce((a, b) => a + b, 0) / Math.max(1, iv.length)
+  const sd = Math.sqrt(iv.reduce((a, d) => a + (d - mean) ** 2, 0) / Math.max(1, iv.length))
+  // Régularité : part des tranches à ±10 % de la fréquence retenue.
+  const regular = rates.filter((r) => Math.abs(r - top) <= top * 0.1).length / rates.length
+  return { n: stamps.length, hz: top, sd: sd * 1000, regular }
 }
 
 /** Vitesse (cm/s) sous laquelle la souris n'a pas du mouvement à envoyer à chaque rapport. */

@@ -148,11 +148,11 @@ describe('gestion des scripts par profil', () => {
 })
 
 describe('alerte batterie', () => {
-  it('20 %, puis 10 %, une seule fois chacune, réarmée par la charge', () => {
+  it('à 20 %, puis à 10 %, une seule fois chacune, réarmée par la charge', () => {
     const { batteryAlert } = require('../electron/battery.cjs')
     const seen = new Set<number>()
     const run = (levels: [number, boolean][]) => levels.map(([l, c]) => batteryAlert(seen, l, c))
-    expect(run([[25, false], [19, false], [18, false], [12, false], [9, false], [8, false]])).toEqual([null, 20, null, null, 10, null])
+    expect(run([[25, false], [21, false], [20, false], [19, false], [12, false], [10, false], [9, false]])).toEqual([null, null, 20, null, null, 10, null])
     expect(run([[9, true], [30, false], [8, false], [15, false]])).toEqual([null, null, 10, null])
   })
 })

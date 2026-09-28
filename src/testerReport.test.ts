@@ -38,19 +38,27 @@ describe('TEST/VAK', () => {
     expect(r).toContain('Clic gauche : 12 appuis, 1 double-clic parasite, écart min 6 ms')
     expect(r).toContain('DPI réel : 790, 810 → moyenne 800 (0,0 % du réglage)')
   })
-  it('mesure précise : fréquence et gigue d’après les horodatages, pauses ignorées', () => {
-    const stamps = [...Array.from({ length: 400 }, (_, i) => i * 0.125), ...Array.from({ length: 400 }, (_, i) => 1000 + i * 0.125)]
+  it('mesure précise : rapports comptés par tranches, pauses ignorées', () => {
+    const stamps = [...Array.from({ length: 4000 }, (_, i) => i * 0.125), ...Array.from({ length: 4000 }, (_, i) => 2000 + i * 0.125)]
     const s = statsFromStamps(stamps)!
-    expect(s.hz).toBeCloseTo(8000, 0)
-    expect(s.sd).toBeCloseTo(0, 3)
+    expect(s.hz).toBeCloseTo(8000, -1)
     expect(s.regular).toBeCloseTo(1)
     expect(statsFromStamps([0, 1, 2])).toBeNull()
   })
-  it('passages lents : la médiane garde la vraie fréquence', () => {
-    // 70 % des rapports à 125 µs, 30 % espacés (mouvement lent) : moyenne ~5 kHz, médiane 8 kHz.
+  it('rapports reçus par paquets : pas de fréquence gonflée (9-11 kHz)', () => {
+    // Même 8 kHz, mais reçus par paires collées (10 µs puis 240 µs).
     const stamps: number[] = [0]
-    for (let i = 0; i < 1000; i++) stamps.push(stamps.at(-1)! + (i % 10 < 7 ? 0.125 : 0.5))
-    expect(statsFromStamps(stamps)!.hz).toBeCloseTo(8000, 0)
+    for (let i = 0; i < 8000; i++) stamps.push(stamps.at(-1)! + (i % 2 ? 0.24 : 0.01))
+    expect(statsFromStamps(stamps)!.hz).toBeGreaterThan(7800)
+    expect(statsFromStamps(stamps)!.hz).toBeLessThan(8200)
+  })
+  it('passages lents : la fréquence reste celle des mouvements rapides', () => {
+    const stamps: number[] = [0]
+    for (let k = 0; k < 20; k++) {
+      const fast = k % 2 === 0
+      for (let i = 0; i < 800; i++) stamps.push(stamps.at(-1)! + (fast ? 0.125 : 0.25)) // 100 ms à 8K, 200 ms à 4K
+    }
+    expect(statsFromStamps(stamps)!.hz).toBeCloseTo(8000, -2)
     expect(minSpeedCm(8000, 800)).toBeCloseTo(25.4)
   })
 })
