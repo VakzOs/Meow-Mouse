@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.1',
+    items: [
+      'CROSS/VAK : point de visée dans un grand cadre, avec zoom jusqu’à ×16 (molette ou boutons), déplacement en glissant, « Zoom sur le point » et réglage au pixel avec les flèches (Maj : 10 px).',
+      'CROSS/VAK : gomme magique pour effacer le fond d’une image. Clic sur le fond, tolérance réglable, Ctrl + Z pour annuler, puis Enregistrer.',
+    ],
+  },
+  {
     version: '0.29.0',
     items: [
       'CROSS/VAK : réticules image. Colle le lien d’un réticule du Workshop Steam de Crosshair X, ou importe une image (PNG, GIF, WebP, JPEG).',

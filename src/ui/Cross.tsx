@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CROSS_DEFAULT, cleanCross, crossImageUrl, crosshairSvg, imageLayout, type CrossConfig, type CrossStyle } from '../crosshair'
 import { desktop, type AutoConfig, type CrossImage } from '../desktop'
+import AimPicker from './AimPicker'
 import { ColorInput, CrossName, Hint, Range, Segmented } from './common'
 
 const STYLES: { value: CrossStyle; label: string }[] = [
@@ -73,14 +74,6 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
       if (c.image === img.file) set({ image: '' })
       void reload()
     })
-  const aim = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const k = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000)
-    set({
-      imageAx: k((e.clientX - r.left) / r.width),
-      imageAy: k((e.clientY - r.top) / r.height),
-    })
-  }
 
   return (
     <section className="card">
@@ -151,23 +144,28 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
       </div>
       {c.image && (
         <>
-          <div className="row">
+          <div className="row" style={{ borderBottom: 'none' }}>
             <span>
               Point de visée
               <span className="muted small" style={{ display: 'block' }}>
-                Clique sur l'image : ce point tombe au centre de l'écran.
+                Ce point de l'image tombe au centre de l'écran.
               </span>
             </span>
-            <button className="cross-aim" aria-label="Choisir le point de visée" disabled={off} onClick={aim}>
-              <img src={crossImageUrl(c.image)} alt="" />
-              <i
-                style={{
-                  left: `${c.imageAx / 10}%`,
-                  top: `${c.imageAy / 10}%`,
-                }}
-              />
-            </button>
           </div>
+          <AimPicker src={crossImageUrl(c.image)} ax={c.imageAx} ay={c.imageAy} disabled={off}
+            onPick={(x, y) => set({ imageAx: x, imageAy: y })}
+            onSave={async (png) => {
+              const r = await api?.replace(c.image, png)
+              if (!r?.ok) {
+                setMsg({ text: r ? r.error : 'Enregistrement impossible.', error: true })
+                return false
+              }
+              await reload()
+              set({ image: r.value.file })
+              setMsg({ text: 'Image retouchée enregistrée.' })
+              return true
+            }}
+          />
           <div className="row">
             <span>Taille de l'image</span>
             <div className="inline">

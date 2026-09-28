@@ -191,6 +191,8 @@ export interface DesktopApi {
     list(): Promise<IpcResult<CrossImage[]>>
     importFile(): Promise<IpcResult<CrossImage | null>>
     fromWorkshop(url: string): Promise<IpcResult<CrossImage>>
+    /** Remplace une image par sa version retouchée (PNG) ; renvoie son nouveau nom. */
+    replace(file: string, png: Uint8Array): Promise<IpcResult<CrossImage>>
     remove(file: string): Promise<IpcResult<void>>
   }
   /** Profils dont le raccourci est déjà pris par une autre application. */

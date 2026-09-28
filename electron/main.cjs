@@ -586,6 +586,10 @@ app.whenReady().then(() => {
   ipcMain.handle('cross:images', tryIpc(() => crossImages.list()))
   ipcMain.handle('cross:importFile', tryIpc((e) => crossImages.importFile(BrowserWindow.fromWebContents(e.sender))))
   ipcMain.handle('cross:workshop', tryIpc((_e, url) => crossImages.fromWorkshop(url)))
+  ipcMain.handle('cross:replaceImage', tryIpc((_e, file, bytes) => {
+    if (!(bytes instanceof Uint8Array)) throw new Error('Données invalides.')
+    return crossImages.replace(String(file), Buffer.from(bytes))
+  }))
   ipcMain.handle('cross:removeImage', tryIpc((_e, file) => crossImages.remove(String(file))))
   ipcMain.handle('scripts:get', () => scripts.getAll())
   ipcMain.handle('scripts:saveProfile', (_e, p, cfg) => scripts.saveProfile(p, cfg))

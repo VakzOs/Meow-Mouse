@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('pulsarDesktop', {
     list: () => ipcRenderer.invoke('cross:images'),
     importFile: () => ipcRenderer.invoke('cross:importFile'),
     fromWorkshop: (url) => ipcRenderer.invoke('cross:workshop', url),
+    replace: (file, bytes) => ipcRenderer.invoke('cross:replaceImage', file, bytes),
     remove: (file) => ipcRenderer.invoke('cross:removeImage', file),
   },
   pauseHotkeys: (on) => ipcRenderer.send('hotkeys:pause', !!on),
