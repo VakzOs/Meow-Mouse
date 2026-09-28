@@ -447,13 +447,23 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
   background: color-mix(in srgb, var(--text) 70%, transparent); display: none; place-items: center; }
 .cross-del svg { width: 10px; height: 10px; stroke: var(--bg, #fff); stroke-width: 1.8; fill: none; }
 .cross-tile:hover .cross-del, .cross-del:focus-visible { display: grid; }
-.cross-aim { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: crosshair; line-height: 0;
-  background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 14px 14px; }
-.cross-aim:disabled { cursor: default; opacity: 0.5; }
-.cross-aim img { max-width: 260px; max-height: 220px; display: block; }
-.cross-aim i { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none;
-  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat, linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat;
-  filter: drop-shadow(0 0 1px #000); }
+.aim { padding: 0 20px 18px; }
+.aim-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.aim-bar .btn.ghost { width: 32px; padding: 0; font-size: 18px; }
+.aim-zoom { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.aim-px { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.aim-box { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; cursor: crosshair; touch-action: none; user-select: none;
+  background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 16px 16px; }
+.aim-box:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.aim-box.off { cursor: default; opacity: 0.5; }
+.aim-box.erase { cursor: cell; }
+.aim-help { margin: 0 0 8px; }
+.aim-check { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.aim-box img { position: absolute; max-width: none; pointer-events: none; }
+.aim-box i { position: absolute; width: 25px; height: 25px; margin: -12px 0 0 -12px; pointer-events: none;
+  background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat, linear-gradient(var(--accent), var(--accent)) center / 100% 1px no-repeat;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.aim-box i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%; background: #fff; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); padding: 0; cursor: pointer; }
 .swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 .swatch:disabled { opacity: 0.4; cursor: default; }

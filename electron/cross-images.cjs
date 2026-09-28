@@ -94,6 +94,23 @@ async function fromWorkshop(input) {
   return add(buf, `ws-${id}`, d.title, `workshop:${id}`)
 }
 
+/** Remplace une image par sa version retouchée (PNG) : nouveau nom de fichier, même entrée. */
+function replace(file, buf) {
+  if (!NAME_RE.test(file)) throw new Error('Image inconnue.')
+  if (buf.length > MAX_BYTES) throw new Error('Image trop lourde (10 Mo au plus).')
+  if (sniff(buf) !== 'png') throw new Error('L’image retouchée doit être un PNG.')
+  const entries = readIndex()
+  const old = entries.find((x) => x.file === file)
+  if (!old) throw new Error('Image introuvable dans la bibliothèque.')
+  const stem = file.replace(/\.[a-z]+$/, '').replace(/-e[a-z0-9]+$/, '').slice(0, 48)
+  const next = `${stem}-e${Date.now().toString(36)}.png`
+  fs.writeFileSync(path.join(dir(), next), buf)
+  if (next !== file) fs.rmSync(path.join(dir(), file), { force: true })
+  const entry = { ...old, file: next }
+  fs.writeFileSync(indexFile(), JSON.stringify(entries.map((x) => (x.file === file ? entry : x)), null, 2))
+  return { file: entry.file, name: cleanName(entry.name), source: typeof entry.source === 'string' ? entry.source : '' }
+}
+
 function remove(file) {
   if (!NAME_RE.test(file)) return
   fs.rmSync(path.join(dir(), file), { force: true })
@@ -105,4 +122,4 @@ function filePath(file) {
   return NAME_RE.test(file) ? path.join(dir(), file) : null
 }
 
-module.exports = { list, importFile, fromWorkshop, remove, filePath, workshopId, sniff }
+module.exports = { list, importFile, fromWorkshop, replace, remove, filePath, workshopId, sniff }
