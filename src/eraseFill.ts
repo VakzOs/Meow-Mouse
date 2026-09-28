@@ -4,8 +4,9 @@
 /**
  * Efface (alpha 0) les pixels de couleur proche de celui en (x, y).
  * `tolerance` de 0 à 100 : écart maximal par canal, en % de 255.
- * Contigu par défaut (la zone touchant le clic, en passant par les parties déjà
- * transparentes) ; `everywhere` efface cette couleur dans toute l'image.
+ * Contigu par défaut : seulement la zone qui touche le clic, sans passer par les
+ * parties déjà effacées (sinon un 2e clic « fuit » dans tous les contours qui
+ * touchent le fond). `everywhere` efface cette couleur dans toute l'image.
  * Renvoie le nombre de pixels effacés.
  */
 export function eraseFill(data: Uint8ClampedArray, w: number, h: number, x: number, y: number, tolerance: number, everywhere = false): number {
@@ -35,11 +36,9 @@ export function eraseFill(data: Uint8ClampedArray, w: number, h: number, x: numb
   while (top > 0) {
     const p = stack[--top]
     const i = p * 4
-    if (data[i + 3] !== 0) {
-      if (!near(i)) continue
-      data[i + 3] = 0
-      n++
-    }
+    if (data[i + 3] === 0 || !near(i)) continue
+    data[i + 3] = 0
+    n++
     const px = p % w
     const push = (q: number) => {
       if (!seen[q]) {

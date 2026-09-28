@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.2',
+    items: [
+      'CROSS/VAK : baguette moins agressive. Elle ne traverse plus les zones déjà effacées (les contours noirs restent) ; tolérance à 6 % par défaut.',
+      'CROSS/VAK : nouveaux pinceaux « Gomme » (effacer à la main) et « Restaurer » (remettre l’image d’origine), taille réglable. Clic droit glissé pour se déplacer.',
+    ],
+  },
+  {
     version: '0.29.1',
     items: [
       'CROSS/VAK : point de visée dans un grand cadre, avec zoom jusqu’à ×16 (molette ou boutons), déplacement en glissant, « Zoom sur le point » et réglage au pixel avec les flèches (Maj : 10 px).',

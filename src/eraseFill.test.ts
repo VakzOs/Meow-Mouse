@@ -29,6 +29,15 @@ describe('gomme magique', () => {
     expect(alpha(d)).toBe('000000000')
   })
 
+  it('ne traverse pas les zones déjà effacées', () => {
+    // Deux zones noires séparées par du rose : effacer le rose puis cliquer à
+    // gauche ne doit pas atteindre le noir de droite.
+    const { d, w, h } = img(['BRB'])
+    eraseFill(d, w, h, 1, 0, 0)
+    expect(eraseFill(d, w, h, 0, 0, 0)).toBe(1)
+    expect(alpha(d)).toBe('001')
+  })
+
   it('clic sur une zone déjà transparente : rien', () => {
     const { d, w, h } = img(['BB'])
     eraseFill(d, w, h, 0, 0, 0)
