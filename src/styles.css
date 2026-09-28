@@ -456,7 +456,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
   background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 16px 16px; }
 .aim-box:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .aim-box.off { cursor: default; opacity: 0.5; }
-.aim-box.erase { cursor: cell; }
+.aim-box.wand { cursor: cell; }
+.aim-box.brush { cursor: none; }
+.aim-box canvas { position: absolute; pointer-events: none; }
+.aim-brush { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; min-width: 4px; min-height: 4px;
+  box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
 .aim-help { margin: 0 0 8px; }
 .aim-check { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
 .aim-box img { position: absolute; max-width: none; pointer-events: none; }
