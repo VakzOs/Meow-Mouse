@@ -81,12 +81,18 @@ export interface BibimbapData {
   flashHex: { settings: string; dpi3955: string }
 }
 
+/** Modèles « Bibimbap » identifiés (MID de la poignée de main). */
+const KNOWN_MIDS: Record<number, string> = {
+  10: 'Pulsar X2 V2', // relevé sur la X2 V2 d'Eric (dongle 4K 3554:F509), 2026-09-29
+}
+
 export function fromBibimbap(d: BibimbapData, productName: string, productId: number, demo: boolean): MouseView {
   const c = d.config
   const set = (s: Setting, f: (v: number) => string = String): Pick<Row, 'value' | 'muted'> =>
     s.valid ? { value: f(s.value) } : { value: 'non défini', muted: true }
   const warnings: string[] = []
-  if (d.info.mid !== FEINMANN_F01_MID)
+  const known = KNOWN_MIDS[d.info.mid]
+  if (d.info.mid !== FEINMANN_F01_MID && !known)
     warnings.push(`Modèle MID ${d.info.mid} : ce n'est pas une F01 (MID ${FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.`)
   const stageCount = c.maxDpiStage.valid ? c.maxDpiStage.value : 8
   return {
@@ -95,7 +101,7 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
     productName,
     productId,
     identity: [
-      { label: 'Modèle', value: d.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : `MID ${d.info.mid}` },
+      { label: 'Modèle', value: d.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : known ? `${known} (MID ${d.info.mid})` : `MID ${d.info.mid}` },
       { label: 'Via', value: productName },
       { label: 'Connexion', value: d.info.connectionLabel },
       { label: 'Firmware souris', value: d.firmware },
@@ -112,7 +118,8 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
     ],
     power: [
       { label: 'Debounce', ...set(c.debounce, (v) => `${v} ms`) },
-      { label: 'Veille', ...set(c.sleepTime, (v) => `valeur ${v}`) },
+      // Par pas de 10 s (drivers/nordic.py de pulsar-mouse-linux ; X2 V2 : 6 = 1 min).
+      { label: 'Veille après', ...set(c.sleepTime, (v) => formatSeconds(v * 10)) },
       { label: 'Économie batterie', ...set(c.powerSaveBattery, (v) => `sous ${v} %`) },
     ],
     dpi: {

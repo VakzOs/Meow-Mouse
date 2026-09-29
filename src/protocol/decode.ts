@@ -55,6 +55,20 @@ export function decode3955Stage(block: ArrayLike<number>): { x: number; y: numbe
   }
 }
 
+// Souris « Nordic » (X2 V2, X2A… : dongles 0x3554) : palier sur 4 octets à
+// 0x0C + 4 × i, [lo, lo, haut, checksum]. Le demi-octet `haut` tourné de 2 bits
+// donne [mode:2][page:2] ; dpi = (lo + 1 + 256 × page) × 50 (mode fin seul,
+// capteur PAW3395 : 50..26000). Source : pulsar-mouse-linux, drivers/nordic.py.
+export const NORDIC_DPI_BASE = 0x0c
+
+const rot2 = (n: number) => ((n << 2) | (n >> 2)) & 0x0f
+
+export function decodeNordicStage(block: ArrayLike<number>): { x: number; y: number; valid: boolean } {
+  const page = rot2(block[2] & 0x0f) & 0x03
+  const dpi = (block[0] + 1 + 256 * page) * 50
+  return { x: dpi, y: dpi, valid: blockChecksum(block) === block[3] }
+}
+
 export function encode3955Stage(x: number, y: number): Uint8Array {
   const axis = (dpi: number) => {
     if (dpi < 50 || dpi > 84000) throw new Error(`DPI hors plage : ${dpi}`)
@@ -97,6 +111,8 @@ export function describeKey(type: number, value: number): string {
 
 export interface MouseConfig {
   reportRate: number
+  /** Paliers DPI au format « Nordic » (X2 V2…) plutôt que la table 3955 de la F01. */
+  nordicDpi: boolean
   maxDpiStage: Setting
   currentDpi: Setting
   lod: Setting
@@ -119,9 +135,13 @@ export interface MouseConfig {
 
 export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
   const dpis: DpiStage[] = []
-  for (let i = 0; i < 8; i++) {
-    const base = Addr.Sensor3955Dpi + 6 * i
-    const s = decode3955Stage(flash.subarray(base, base + 6))
+  // Table du capteur 3955 (F01) ; vide (0xff) sur les souris « Nordic » comme
+  // la X2 V2, dont les paliers sont dans les réglages à 0x0C.
+  const nordic = !decode3955Stage(flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 6)).valid &&
+    decodeNordicStage(flash.subarray(NORDIC_DPI_BASE, NORDIC_DPI_BASE + 4)).valid
+  for (let i = 0; i < (nordic ? 4 : 8); i++) {
+    const base = nordic ? NORDIC_DPI_BASE + 4 * i : Addr.Sensor3955Dpi + 6 * i
+    const s = nordic ? decodeNordicStage(flash.subarray(base, base + 4)) : decode3955Stage(flash.subarray(base, base + 6))
     dpis.push({ ...s, color: rgb(flash, Addr.DpiColor + 4 * i) })
   }
   const keys: KeyBinding[] = []
@@ -134,6 +154,7 @@ export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
   const angle = readSetting(flash, Addr.AngleTune)
   return {
     reportRate: decodeReportRate(flash[Addr.ReportRate]),
+    nordicDpi: nordic,
     maxDpiStage: readSetting(flash, Addr.MaxDpiStage),
     currentDpi: readSetting(flash, Addr.CurrentDpi),
     lod: readSetting(flash, Addr.LOD),
