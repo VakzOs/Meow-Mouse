@@ -4,10 +4,13 @@ import { backupFileName, copyProfile, diffBackup, fullBackupFileName, parseAnyBa
 import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot } from './fusion/device'
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
-import { fromBibimbap, fromFusion, type MouseView } from './model'
+import { fromBibimbap, fromFusion, isNordicModel, type BibimbapData, type MouseView } from './model'
+import { nordicWrites, type NordicPatch } from './protocol/nordic'
+import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
-import { PulsarMouse, hasConfigChannel, type HidLike, type LogDirection } from './protocol/device'
+import { MockX2V2 } from './protocol/mock'
+import { PulsarMouse, hasConfigChannel, type DeviceInfo, type HidLike, type LogDirection } from './protocol/device'
 import { toHex } from './protocol/frame'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
@@ -25,6 +28,16 @@ import WindowBar from './ui/WindowBar'
 import Macros from './ui/Macros'
 import { CloseIcon, Hint, ICONS, Icon, Modal, Segmented, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
+
+/** Souris Bibimbap ouverte : gardée pour relire et écrire sans reconnecter. */
+interface BibimbapLink {
+  mouse: PulsarMouse
+  info: DeviceInfo
+  device: HidLike
+  demo: boolean
+  /** Souris « Nordic » reconnue (X2 V2) : réglages modifiables. */
+  writable: boolean
+}
 
 interface LogLine {
   t: number
@@ -188,6 +201,9 @@ export default function App() {
   const [showLog, setShowLog] = useState(false)
   const logRef = useRef<LogLine[]>([])
   const closeRef = useRef<(() => Promise<void>) | null>(null)
+  const bibimbapRef = useRef<BibimbapLink | null>(null)
+  const [bibimbap, setBibimbap] = useState<BibimbapLink | null>(null)
+  const nordicBusyRef = useRef(false)
   const [fusion, setFusion] = useState<{ mouse: FeinmannF01; snap: FusionSnapshot; device: FeatureHidLike; demo: boolean } | null>(null)
   const [editing, setEditing] = useState(false)
   const [section, setSection] = useState<Section>('perf')
@@ -301,25 +317,22 @@ export default function App() {
       return fromFusion(snap, device.productName, device.productId, demo)
     })
 
-  const readBibimbap = (device: HidLike, demo: boolean) =>
-    run(async () => {
-      const mouse = new PulsarMouse(device, addLog)
-      await mouse.open()
-      closeRef.current = () => mouse.close()
-      addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Bibimbap`)
-      const info = await mouse.handshake()
-      addLog('info', `poignée de main : MID ${info.mid}, CID ${info.cid}, ${info.connectionLabel}`)
-      if (!(await mouse.setOnline(1))) throw new Error('Le dongle répond mais la souris est éteinte ou hors de portée.')
+  /** Lecture complète d'une souris Bibimbap déjà ouverte (aussi après une écriture). */
+  const readBibimbapView = async (b: BibimbapLink): Promise<{ view: MouseView; flash: Uint8Array }> => {
+    const { mouse, info, device, demo } = b
+    if (!(await mouse.setOnline(1))) throw new Error('Le dongle répond mais la souris est éteinte ou hors de portée.')
+    try {
       const flash = await mouse.readConfigImage()
       const battery = await mouse.battery().catch(() => null)
       const firmware = await mouse.firmwareVersion()
       const dongle = info.wired ? null : await mouse.dongleVersion()
       const profile = await mouse.currentProfile()
-      await mouse.setOnline(0)
-      return fromBibimbap(
+      const config = decodeConfig(flash)
+      // Écriture possible seulement sur une souris « Nordic » reconnue (X2 V2), format DPI vérifié.
+      b.writable = config.nordicDpi && isNordicModel(info.mid)
+      const view = fromBibimbap(
         {
-          info, firmware, dongle, profile, battery,
-          config: decodeConfig(flash),
+          info, firmware, dongle, profile, battery, config,
           flashHex: {
             settings: toHex(flash.subarray(0, 256)),
             dpi3955: toHex(flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 48)),
@@ -327,7 +340,87 @@ export default function App() {
         },
         device.productName, device.productId, demo,
       )
+      return { view, flash }
+    } finally {
+      await mouse.setOnline(0).catch(() => {})
+    }
+  }
+
+  const readBibimbap = (device: HidLike, demo: boolean) =>
+    run(async () => {
+      const mouse = new PulsarMouse(device, addLog)
+      await mouse.open()
+      closeRef.current = async () => {
+        bibimbapRef.current = null
+        setBibimbap(null)
+        await mouse.close()
+      }
+      addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Bibimbap`)
+      const info = await mouse.handshake()
+      addLog('info', `poignée de main : MID ${info.mid}, CID ${info.cid}, ${info.connectionLabel}`)
+      const link: BibimbapLink = { mouse, info, device, demo, writable: false }
+      const { view } = await readBibimbapView(link)
+      bibimbapRef.current = link
+      setBibimbap(link)
+      // Palier DPI ou profil changé sur la souris : elle l'annonce (0x0A), on relit.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      mouse.onEvent = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => void refreshBibimbap(), 300)
+      }
+      return view
     })
+
+  /** Relit la souris Bibimbap sans la refermer (événement, fin d'écriture). */
+  const refreshBibimbap = async () => {
+    const b = bibimbapRef.current
+    if (!b || nordicBusyRef.current) return
+    try {
+      const { view } = await readBibimbapView(b)
+      if (bibimbapRef.current === b) setView(view)
+    } catch (e) {
+      addLog('error', `relecture : ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  /** Écrit des réglages sur une souris « Nordic » (X2 V2), puis relit et vérifie. */
+  const applyNordic = async (label: string, patch: NordicPatch): Promise<boolean> => {
+    const b = bibimbapRef.current
+    const cfg = (view?.raw as BibimbapData | undefined)?.config
+    if (!b || !b.writable || !cfg) return false
+    nordicBusyRef.current = true
+    setWriting(true)
+    setToast({ kind: 'busy', text: `Écriture : ${label}…` })
+    try {
+      const count = cfg.maxDpiStage.valid ? cfg.maxDpiStage.value : 4
+      const writes = nordicWrites(patch, { maxRate: b.info.maxReportRate, count, active: cfg.currentDpi.valid ? cfg.currentDpi.value : 0 })
+      b.mouse.allowNordicWrites = true
+      if (!(await b.mouse.setOnline(1))) throw new Error('La souris est éteinte ou hors de portée.')
+      try {
+        for (const w of writes) await b.mouse.writeFlash(w.addr, w.bytes)
+      } finally {
+        b.mouse.allowNordicWrites = false
+      }
+      const { view: next, flash } = await readBibimbapView(b)
+      setView(next)
+      const bad = writes.find((w) => w.bytes.some((v, i) => flash[w.addr + i] !== v))
+      if (bad) throw new Error(`la souris n'a pas gardé la valeur écrite à 0x${bad.addr.toString(16)}`)
+      setToast({ kind: 'ok', text: `${label} : enregistré et vérifié` })
+      return true
+    } catch (e) {
+      setToast({ kind: 'error', text: `${label} : ${e instanceof Error ? e.message : String(e)}` })
+      return false
+    } finally {
+      nordicBusyRef.current = false
+      setWriting(false)
+    }
+  }
+
+  // Démo cachée de la X2 V2 simulée (tests de l'interface) : page ouverte avec « ?demo=x2v2 ».
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('demo') === 'x2v2') void readBibimbap(new MockX2V2(), true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const connect = async () => {
     let devices: HIDDevice[]
@@ -825,7 +918,13 @@ export default function App() {
         {!supported && <div className="notice error">Ce navigateur ne gère pas WebHID. Ouvre cette page dans Chrome ou Edge sur ton PC.</div>}
         {error && <div className="notice error">{error}</div>}
 
-        {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? <LegacyView view={view!} /> : <Welcome busy={busy} supported={supported} onConnect={connect} onDemo={() => readFusion(MockFeinmannDongle.demo(), true)} />)}
+        {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? (
+          bibimbap?.writable ? (
+            <NordicView view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
+          ) : (
+            <LegacyView view={view!} />
+          )
+        ) : <Welcome busy={busy} supported={supported} onConnect={connect} onDemo={() => readFusion(MockFeinmannDongle.demo(), true)} />)}
 
         {fusion && snap && (
           <>

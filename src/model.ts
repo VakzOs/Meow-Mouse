@@ -86,6 +86,9 @@ const KNOWN_MIDS: Record<number, string> = {
   10: 'Pulsar X2 V2', // relevé sur la X2 V2 d'Eric (dongle 4K 3554:F509), 2026-09-29
 }
 
+/** Souris dont l'appli sait écrire les réglages (format « Nordic » vérifié en réel). */
+export const isNordicModel = (mid: number) => mid === 10
+
 export function fromBibimbap(d: BibimbapData, productName: string, productId: number, demo: boolean): MouseView {
   const c = d.config
   const set = (s: Setting, f: (v: number) => string = String): Pick<Row, 'value' | 'muted'> =>
