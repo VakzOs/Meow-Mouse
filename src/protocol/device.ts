@@ -9,6 +9,7 @@ import {
   VENDOR_IDS,
 } from './constants'
 import { buildFrame, isValidFrame, toHex, type FrameFields } from './frame'
+import { isNordicWritable } from './nordic'
 
 /** Sous-ensemble de HIDDevice utilisé ici (permet de le simuler en test). */
 export interface HidLike {
@@ -65,8 +66,9 @@ export function hasConfigChannel(device: Pick<HidLike, 'collections'>): boolean 
 export const REQUEST_FILTERS: HIDDeviceFilter[] = VENDOR_IDS.map((vendorId) => ({ vendorId }))
 
 /**
- * Accès à une souris Pulsar. Cette version n'expose que des lectures :
- * aucune commande d'écriture n'est envoyée.
+ * Accès à une souris Pulsar. Lecture seule par défaut ; `allowNordicWrites`
+ * autorise l'écriture (0x07) des seuls réglages connus des souris « Nordic »
+ * (X2 V2…, voir nordic.ts). L'effacement (0x09) reste toujours interdit.
  */
 export class PulsarMouse {
   private pending: Pending | null = null
@@ -75,6 +77,10 @@ export class PulsarMouse {
 
   timeoutMs = 250
   retries = 5
+  /** Écriture des réglages « Nordic » permise (souris reconnue, format vérifié). */
+  allowNordicWrites = false
+  /** Rapport spontané de la souris (0x0A : palier DPI ou profil changé sur la souris). */
+  onEvent: ((r: Uint8Array) => void) | null = null
 
   constructor(
     readonly device: HidLike,
@@ -99,7 +105,7 @@ export class PulsarMouse {
       const p = this.pending
       this.pending = null
       p.resolve(r)
-    }
+    } else if (r[0] === Cmd.StatusChanged) this.onEvent?.(r)
   }
 
   /** Envoie une trame et attend la réponse correspondante (sérialisé). */
@@ -112,8 +118,12 @@ export class PulsarMouse {
 
   private async doRequest(fields: FrameFields, echoBytes: number): Promise<Uint8Array> {
     if (FORBIDDEN_CMDS.has(fields.cmd)) throw new ProtocolError(`Commande 0x${fields.cmd.toString(16)} interdite`)
-    if (fields.cmd === Cmd.WriteFlashData || fields.cmd === Cmd.ClearSetting)
-      throw new ProtocolError('Écriture désactivée dans cette version (lecture seule)')
+    if (fields.cmd === Cmd.ClearSetting) throw new ProtocolError('Effacement des réglages interdit')
+    if (fields.cmd === Cmd.WriteFlashData) {
+      const len = fields.data?.length ?? 0
+      if (!this.allowNordicWrites) throw new ProtocolError('Écriture désactivée pour cette souris (lecture seule)')
+      if (!isNordicWritable(fields.addr ?? 0, len)) throw new ProtocolError(`Écriture refusée à l'adresse 0x${(fields.addr ?? 0).toString(16)} (${len} octets)`)
+    }
     const frame = buildFrame(fields)
     const match = (r: Uint8Array) => {
       if (r[0] !== frame[0]) return false
@@ -200,6 +210,15 @@ export class PulsarMouse {
       const r = await this.request({ cmd: Cmd.ReadFlashData, addr, len }, 5)
       if (r[1] !== 0) throw new ProtocolError(`Lecture refusée à l'adresse ${addr}`)
       into.set(r.subarray(5, 5 + len), addr)
+    }
+  }
+
+  /** Écrit des octets de réglages (10 au plus par trame), sur les seules adresses permises. */
+  async writeFlash(addr: number, bytes: ArrayLike<number>): Promise<void> {
+    for (let i = 0; i < bytes.length; i += MAX_PAYLOAD) {
+      const chunk = Array.from(bytes).slice(i, i + MAX_PAYLOAD)
+      const r = await this.request({ cmd: Cmd.WriteFlashData, addr: addr + i, data: chunk }, 4)
+      if (r[1] !== 0) throw new ProtocolError(`Écriture refusée par la souris à l'adresse 0x${(addr + i).toString(16)}`)
     }
   }
 

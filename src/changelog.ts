@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.0',
+    items: [
+      'Pulsar X2 V2 : réglages modifiables. Paliers DPI (jusqu’à 4, de 50 à 26000), palier actif, polling, LOD, Motion Sync, Angle snapping, Ripple control, debounce et veille. Chaque écriture est relue et vérifiée.',
+      'Pulsar X2 V2 : l’appli relit toute seule quand tu changes de palier avec le bouton DPI de la souris.',
+    ],
+  },
+  {
     version: '0.29.4',
     items: [
       'Pulsar X2 V2 reconnue : paliers DPI lus au bon format (ils affichaient 1048576), veille en minutes. Toujours en lecture seule.',
