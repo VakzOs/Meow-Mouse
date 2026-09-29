@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.2',
+    items: [
+      'Page web : après un changement de polling ou un rebranchement, le navigateur retire l’autorisation du dongle. Un bouton « Reconnecter la souris » s’affiche, avec l’explication, au lieu d’une erreur. L’appli de bureau reste automatique.',
+    ],
+  },
+  {
     version: '0.30.1',
     items: [
       'X2 V2 : le changement de polling ne fait plus d’erreur. Le dongle redémarre sa liaison, l’appli attend son retour, se reconnecte et vérifie.',

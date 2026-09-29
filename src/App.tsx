@@ -29,6 +29,13 @@ import Macros from './ui/Macros'
 import { CloseIcon, Hint, ICONS, Icon, Modal, Segmented, Select, type Toast } from './ui/common'
 import { Buttons, Lighting, Performance, Power, type Apply } from './ui/sections'
 
+/** Page web : l'appareil a disparu, le navigateur exige un clic pour le rouvrir. */
+class ReauthNeeded extends Error {
+  constructor() {
+    super('autorisation du navigateur à renouveler')
+  }
+}
+
 /** Souris Bibimbap ouverte : gardée pour relire et écrire sans reconnecter. */
 interface BibimbapLink {
   mouse: PulsarMouse
@@ -197,6 +204,8 @@ export default function App() {
   const [view, setView] = useState<MouseView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Page web : le dongle a redémarré ou a été rebranché, le navigateur redemande l'autorisation. */
+  const [reauth, setReauth] = useState<string | null>(null)
   const [log, setLog] = useState<LogLine[]>([])
   const [showLog, setShowLog] = useState(false)
   const logRef = useRef<LogLine[]>([])
@@ -288,6 +297,7 @@ export default function App() {
         setFusion(null)
         setEditing(false)
         setView(await task())
+        setReauth(null)
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
         addLog('error', msg)
@@ -395,7 +405,7 @@ export default function App() {
   const reconnectBibimbap = async (old: BibimbapLink): Promise<BibimbapLink> => {
     if (old.demo) return old // la souris simulée ne redémarre pas
     await old.mouse.close().catch(() => {})
-    const deadline = Date.now() + 8000
+    const deadline = Date.now() + (desktop ? 8000 : 4000)
     let last = ''
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 400))
@@ -411,6 +421,7 @@ export default function App() {
         last = e instanceof Error ? e.message : String(e)
       }
     }
+    if (!desktop) throw new ReauthNeeded()
     throw new Error(`le dongle ne revient pas après le changement de polling${last ? ` (${last})` : ''} : débranche et rebranche-le, puis reconnecte la souris`)
   }
 
@@ -463,6 +474,16 @@ export default function App() {
       setToast({ kind: 'ok', text: `${label} : enregistré et vérifié` })
       return true
     } catch (e) {
+      if (e instanceof ReauthNeeded) {
+        // Page web : le navigateur a retiré l'autorisation au redémarrage du dongle.
+        bibimbapRef.current = null
+        setBibimbap(null)
+        closeRef.current = null
+        setView(null) // pas d'anciennes valeurs affichées tant que la souris n'est pas relue
+        setToast({ kind: 'ok', text: `${label} : écrit. Le dongle a redémarré.` })
+        setReauth('Le dongle a redémarré pour changer de polling : le navigateur demande de le choisir à nouveau. Clique sur « Reconnecter la souris » pour vérifier le réglage.')
+        return true
+      }
       setToast({ kind: 'error', text: `${label} : ${e instanceof Error ? e.message : String(e)}` })
       return false
     } finally {
@@ -473,7 +494,10 @@ export default function App() {
 
   // Démo cachée de la X2 V2 simulée (tests de l'interface) : page ouverte avec « ?demo=x2v2 ».
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('demo') === 'x2v2') void readBibimbap(new MockX2V2(), true)
+    const demo = new URLSearchParams(location.search).get('demo')
+    if (demo === 'x2v2') void readBibimbap(new MockX2V2(), true)
+    // Comme une vraie X2 V2 : le dongle disparaît au changement de polling (test de la reconnexion).
+    if (demo === 'x2v2-drop') void readBibimbap(new MockX2V2(true), false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -643,7 +667,8 @@ export default function App() {
       void closeRef.current?.().catch(() => {})
       closeRef.current = null
       setView(null)
-      setError('Souris débranchée : rebranche le dongle ou le câble, elle sera relue automatiquement.')
+      if (desktop) setError('Souris débranchée : rebranche le dongle ou le câble, elle sera relue automatiquement.')
+      else setReauth('Souris débranchée. Rebranche le dongle ou le câble, puis clique sur « Reconnecter la souris » (le navigateur redemande l’autorisation pour ce dongle).')
     }
     navigator.hid.addEventListener('connect', onConnect)
     navigator.hid.addEventListener('disconnect', onDisconnect)
@@ -998,6 +1023,14 @@ export default function App() {
 
         {!supported && <div className="notice error">Ce navigateur ne gère pas WebHID. Ouvre cette page dans Chrome ou Edge sur ton PC.</div>}
         {error && <div className="notice error">{error}</div>}
+        {reauth && !busy && (
+          <div className="notice reauth">
+            <span>{reauth}</span>
+            <button className="btn inv" onClick={() => connect()}>
+              Reconnecter la souris
+            </button>
+          </div>
+        )}
 
         {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? (
           bibimbap?.writable ? (

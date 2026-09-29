@@ -111,7 +111,10 @@ export const X2V2_SETTINGS =
 
 /** Fausse Pulsar X2 V2 (dongle 4K 3554:F509), mêmes réglages que celle d'Eric. */
 export class MockX2V2 extends MockF01 {
-  constructor() {
+  private dropped = false
+
+  /** `dropOnRate` : comme le vrai dongle, disparaît après un changement de polling. */
+  constructor(private readonly dropOnRate = false) {
     super()
     this.productId = 0xf509
     this.vendorId = 0x3554
@@ -119,5 +122,12 @@ export class MockX2V2 extends MockF01 {
     this.hello = [6, 10, 1, 0]
     this.flash.fill(0xff)
     this.flash.set(X2V2_SETTINGS.split(' ').map((h) => parseInt(h, 16)))
+  }
+
+  override async sendReport(reportId: number, data: BufferSource) {
+    if (this.dropped) throw new Error('Failed to write the report.')
+    await super.sendReport(reportId, data)
+    const q = new Uint8Array(data as ArrayBuffer)
+    if (this.dropOnRate && q[0] === Cmd.WriteFlashData && q[2] === 0 && q[3] === 0) this.dropped = true
   }
 }
