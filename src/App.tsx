@@ -178,9 +178,9 @@ const loadDischarge = (): DischargePoint[] => {
 }
 
 /** Autonomie restante (ms) : mesure en cours, sinon vitesse de la dernière décharge. */
-function remainingMs(points: DischargePoint[], level: number): number | null {
+function remainingMs(points: DischargePoint[], level: number, rateKey = DISCHARGE_RATE_KEY): number | null {
   // Moins de 5 min par % sur batterie : valeur faussée (ancienne lecture à 255 %), ignorée.
-  const saved = Number(store.get(DISCHARGE_RATE_KEY))
+  const saved = Number(store.get(rateKey))
   const rate = dischargeRate(points) ?? (saved >= 5 * 60_000 ? saved : null)
   return rate && level >= 0 ? rate * level : null
 }
@@ -224,6 +224,10 @@ export default function App() {
   const [history, setHistory] = useState<Sample[]>(() => parseHistory(store.get(HISTORY_KEY)))
   /** Historique de la batterie d'une souris Bibimbap (X2 V2), à part de celui de la F01. */
   const [nordicHistory, setNordicHistory] = useState<Sample[]>([])
+  /** Mesures de charge et de décharge de cette souris (estimations « 100 % dans » et autonomie). */
+  const [nordicCharge, setNordicCharge] = useState<ChargePoint[]>([])
+  const [nordicDischarge, setNordicDischarge] = useState<DischargePoint[] | null>(null)
+  const nordicOffCharge = useRef(0)
   const [firmware, setFirmware] = useState<FirmwareInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
@@ -360,6 +364,33 @@ export default function App() {
       if (next !== base) store.set(hkey, JSON.stringify(next))
       return next
     })
+    // Estimations, comme pour la F01 mais avec des clés propres à cette souris.
+    const sfx = `:${hex4(b.device.vendorId)}-${b.info.mid}`
+    // Une lecture « pas en charge » isolée ne remet pas l'estimation de charge à zéro : il en faut 10 d'affilée.
+    nordicOffCharge.current = raw.charging ? 0 : nordicOffCharge.current + 1
+    setNordicCharge((c) => {
+      const next = raw.charging ? addReading(c, now, level) : nordicOffCharge.current >= 10 && c.length ? [] : c
+      const rate = next !== c ? fastRate(next) : null
+      if (rate) store.set(CHARGE_RATE_KEY + sfx, String(Math.round(rate)))
+      return next
+    })
+    if (!raw.charging)
+      setNordicDischarge((d) => {
+        const base = d ?? (() => {
+          try {
+            const v = JSON.parse(store.get(DISCHARGE_KEY + sfx) ?? '[]')
+            return Array.isArray(v) ? (v as DischargePoint[]) : []
+          } catch {
+            return []
+          }
+        })()
+        const next = addDischarge(base, now, level)
+        if (next === base) return base
+        store.set(DISCHARGE_KEY + sfx, JSON.stringify(next))
+        const rate = dischargeRate(next)
+        if (rate && dischargeSpan(next) >= 3) store.set(DISCHARGE_RATE_KEY + sfx, String(Math.round(rate)))
+        return next
+      })
     setNow(now)
     return { ...raw, level, measured: raw.level }
   }
@@ -809,6 +840,11 @@ export default function App() {
   const bat = fusion && goodBattery.current?.mouse === fusion.mouse ? goodBattery.current.battery : undefined
   const remaining = bat && !bat.charging && bat.level >= 0 ? remainingMs(discharge, bat.level) : null
   const remainingText = remaining === null ? null : formatRemaining(remaining)
+  // Souris Bibimbap (X2 V2) : ses propres mesures et vitesses mémorisées.
+  const nordicSfx = bibimbap ? `:${hex4(bibimbap.device.vendorId)}-${bibimbap.info.mid}` : ''
+  const nordicBat = bibimbap && view?.protocol === 'bibimbap' ? view.battery : null
+  const nordicRemaining = nordicBat && !nordicBat.charging ? remainingMs(nordicDischarge ?? [], nordicBat.level, DISCHARGE_RATE_KEY + nordicSfx) : null
+  const nordicRemainingText = nordicRemaining === null || view?.demo ? null : formatRemaining(nordicRemaining)
   useEffect(() => {
     desktop?.setStatus({
       profile: fusion && !fusion.demo ? fusion.snap.activeProfile : 0,
@@ -995,7 +1031,7 @@ export default function App() {
           PULSAR<span>/</span>VAK
         </span>
 
-        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={charge} remaining={remainingText} signal={signal && now - signal.at < 2.5 * SIGNAL_EVERY_MS ? signal.percent : null} />
+        <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={bibimbap ? nordicCharge : charge} chargeRateKey={CHARGE_RATE_KEY + nordicSfx} remaining={bibimbap ? nordicRemainingText : remainingText} signal={signal && now - signal.at < 2.5 * SIGNAL_EVERY_MS ? signal.percent : null} />
 
         <nav className="nav" aria-label="Réglages">
           {NAV_SHOWN.map((n) => (
@@ -1316,7 +1352,7 @@ export default function App() {
   )
 }
 
-function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaining, signal }: { view: MouseView | null; snap?: FusionSnapshot; battery?: FusionSnapshot['battery']; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; remaining: string | null; signal: number | null }) {
+function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, chargeRateKey, remaining, signal }: { view: MouseView | null; snap?: FusionSnapshot; battery?: FusionSnapshot['battery']; batteryAt: number | null; now: number; busy: boolean; charge: ChargePoint[]; chargeRateKey: string; remaining: string | null; signal: number | null }) {
   if (!view)
     return (
       <div className="device-card">
@@ -1368,7 +1404,7 @@ function DeviceCard({ view, snap, battery, batteryAt, now, busy, charge, remaini
               const eta = chargeEta(charge, bat.level)
               if (eta !== null) return ` · 100 % dans ~${formatEta(eta)}`
               // Pas encore de mesure : vitesse de la dernière charge, si on la connaît.
-              const saved = Number(store.get(CHARGE_RATE_KEY))
+              const saved = Number(store.get(chargeRateKey))
               // Moins de 15 s par % : valeur faussée (ancienne lecture à 255 %), ignorée.
               if (saved >= 15_000) return ` · 100 % dans ~${formatEta(etaFromRate(saved, bat.level))}`
               // Il faut voir passer un pourcentage entier : on dit où on en est.
