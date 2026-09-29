@@ -11,7 +11,7 @@ import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { MockX2V2 } from './protocol/mock'
 import { PulsarMouse, hasConfigChannel, type Battery, type DeviceInfo, type HidLike, type LogDirection } from './protocol/device'
-import { levelFromVoltage, smoothLevel, type ShownBattery } from './protocol/nordicBattery'
+import { stableLevel, type ShownBattery } from './protocol/nordicBattery'
 import { toHex } from './protocol/frame'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
@@ -335,12 +335,12 @@ export default function App() {
     })
 
   /**
-   * Batterie affichée comme le pilote Pulsar : pourcentage d'après la tension,
-   * lissé (ne remonte pas hors charge, baisse progressivement), mémorisé par souris.
+   * Batterie affichée comme pour la F01 : le pourcentage de la souris, sans les
+   * petits tremblements à contre-sens ; mémorisé par souris (dongle et câble).
    */
   const shownBattery = (b: BibimbapLink, raw: Battery | null): Battery | null => {
     if (!raw) return null
-    const measured = raw.voltageMv > 0 ? levelFromVoltage(raw.voltageMv, raw.charging) : raw.level
+    const measured = raw.level
     // Par souris (fabricant + modèle), pas par port : dongle et câble ont des identifiants USB différents.
     const key = `pv-bat-${hex4(b.device.vendorId)}-${b.info.mid}`
     let prev: ShownBattery | null = null
@@ -350,14 +350,15 @@ export default function App() {
       prev = null
     }
     const now = Date.now()
-    const level = smoothLevel(prev, measured, raw.charging, now)
+    const level = stableLevel(prev, measured, raw.charging, now)
     try {
-      if (!prev || now - prev.at >= 60_000) localStorage.setItem(key, JSON.stringify({ level, at: now }))
+      localStorage.setItem(key, JSON.stringify({ level, at: now }))
     } catch {
       /* stockage indisponible : lissage limité à cette lecture */
     }
     // Historique (graphique d'Énergie), gardé 7 jours, une clé par souris.
-    const hkey = `${HISTORY_KEY}:${hex4(b.device.vendorId)}-${b.info.mid}`
+    // « -s » : mesures de la souris (0.33.5) ; celles d'avant venaient du lissage abandonné.
+    const hkey = `${HISTORY_KEY}:${hex4(b.device.vendorId)}-${b.info.mid}-s`
     setNordicHistory((h) => {
       const base = h.length ? h : parseHistory(store.get(hkey))
       const next = addSample(base, now, level, raw.charging)
@@ -365,7 +366,7 @@ export default function App() {
       return next
     })
     // Estimations, comme pour la F01 mais avec des clés propres à cette souris.
-    const sfx = `:${hex4(b.device.vendorId)}-${b.info.mid}`
+    const sfx = `:${hex4(b.device.vendorId)}-${b.info.mid}-s`
     // Une lecture « pas en charge » isolée ne remet pas l'estimation de charge à zéro : il en faut 10 d'affilée.
     nordicOffCharge.current = raw.charging ? 0 : nordicOffCharge.current + 1
     setNordicCharge((c) => {
@@ -841,7 +842,7 @@ export default function App() {
   const remaining = bat && !bat.charging && bat.level >= 0 ? remainingMs(discharge, bat.level) : null
   const remainingText = remaining === null ? null : formatRemaining(remaining)
   // Souris Bibimbap (X2 V2) : ses propres mesures et vitesses mémorisées.
-  const nordicSfx = bibimbap ? `:${hex4(bibimbap.device.vendorId)}-${bibimbap.info.mid}` : ''
+  const nordicSfx = bibimbap ? `:${hex4(bibimbap.device.vendorId)}-${bibimbap.info.mid}-s` : ''
   const nordicBat = bibimbap && view?.protocol === 'bibimbap' ? view.battery : null
   const nordicRemaining = nordicBat && !nordicBat.charging ? remainingMs(nordicDischarge ?? [], nordicBat.level, DISCHARGE_RATE_KEY + nordicSfx) : null
   const nordicRemainingText = nordicRemaining === null || view?.demo ? null : formatRemaining(nordicRemaining)
