@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.5',
+    items: [
+      'X2 V2 : batterie comme pour la F01, avec le pourcentage donné par la souris. Le calcul d’après la tension et son lissage inventaient une courbe (57 % après une heure, 57 → 59 % au débranchement) : abandonnés. Seuls les petits tremblements à contre-sens sont ignorés.',
+      'X2 V2 : estimations et historique repartent de zéro sur ces vraies mesures.',
+    ],
+  },
+  {
     version: '0.33.4',
     items: [
       'X2 V2 : estimations comme pour la F01. Autonomie restante sur batterie (« ~ restantes ») et temps jusqu’à 100 % en charge, avec des mesures propres à cette souris (plus de mélange avec la F01).',
