@@ -44,6 +44,8 @@ export interface Battery {
   level: number
   charging: boolean
   voltageMv: number
+  /** Pourcentage brut renvoyé par la souris, quand `level` est calculé et lissé par l'appli. */
+  measured?: number
 }
 
 interface Pending {
