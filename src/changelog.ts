@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.30.1',
+    items: [
+      'X2 V2 : le changement de polling ne fait plus d’erreur. Le dongle redémarre sa liaison, l’appli attend son retour, se reconnecte et vérifie.',
+      'Souris ou dongle débranché puis rebranché (ou passage du dongle au câble) : relu automatiquement, aussi dans la page web, sans cliquer sur « Relire ».',
+    ],
+  },
+  {
     version: '0.30.0',
     items: [
       'Pulsar X2 V2 : réglages modifiables. Paliers DPI (jusqu’à 4, de 50 à 26000), palier actif, polling, LOD, Motion Sync, Angle snapping, Ripple control, debounce et veille. Chaque écriture est relue et vérifiée.',

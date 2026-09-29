@@ -5,7 +5,7 @@ import { FeinmannF01, hasFusionChannel, type FeatureHidLike, type FusionSnapshot
 import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
 import { fromBibimbap, fromFusion, isNordicModel, type BibimbapData, type MouseView } from './model'
-import { nordicWrites, type NordicPatch } from './protocol/nordic'
+import { NordicAddr, nordicWrites, type NordicPatch } from './protocol/nordic'
 import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
@@ -346,30 +346,73 @@ export default function App() {
     }
   }
 
-  const readBibimbap = (device: HidLike, demo: boolean) =>
-    run(async () => {
-      const mouse = new PulsarMouse(device, addLog)
-      await mouse.open()
-      closeRef.current = async () => {
-        bibimbapRef.current = null
-        setBibimbap(null)
-        await mouse.close()
-      }
-      addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Bibimbap`)
+  /** Ouvre une souris Bibimbap et fait la poignée de main. */
+  const openBibimbap = async (device: HidLike, demo: boolean): Promise<BibimbapLink> => {
+    const mouse = new PulsarMouse(device, addLog)
+    await mouse.open()
+    addLog('info', `ouvert : ${device.productName} (${hex4(device.vendorId)}:${hex4(device.productId)}), protocole Bibimbap`)
+    try {
       const info = await mouse.handshake()
       addLog('info', `poignée de main : MID ${info.mid}, CID ${info.cid}, ${info.connectionLabel}`)
-      const link: BibimbapLink = { mouse, info, device, demo, writable: false }
+      return { mouse, info, device, demo, writable: false }
+    } catch (e) {
+      await mouse.close().catch(() => {})
+      throw e
+    }
+  }
+
+  /** Souris ouverte gardée pour les relectures et écritures suivantes. */
+  const attachBibimbap = (link: BibimbapLink) => {
+    closeRef.current = async () => {
+      bibimbapRef.current = null
+      setBibimbap(null)
+      await link.mouse.close()
+    }
+    bibimbapRef.current = link
+    setBibimbap(link)
+    // Palier DPI ou profil changé sur la souris : elle l'annonce (0x0A), on relit.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    link.mouse.onEvent = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void refreshBibimbap(), 300)
+    }
+  }
+
+  const readBibimbap = (device: HidLike, demo: boolean) =>
+    run(async () => {
+      const link = await openBibimbap(device, demo)
+      closeRef.current = () => link.mouse.close()
       const { view } = await readBibimbapView(link)
-      bibimbapRef.current = link
-      setBibimbap(link)
-      // Palier DPI ou profil changé sur la souris : elle l'annonce (0x0A), on relit.
-      let timer: ReturnType<typeof setTimeout> | undefined
-      mouse.onEvent = () => {
-        clearTimeout(timer)
-        timer = setTimeout(() => void refreshBibimbap(), 300)
-      }
+      attachBibimbap(link)
       return view
     })
+
+  /**
+   * Après un changement de polling, le dongle redémarre sa liaison USB :
+   * l'ancienne connexion WebHID ne répond plus. On attend qu'il revienne
+   * (même VID:PID), puis on rouvre et refait la poignée de main.
+   */
+  const reconnectBibimbap = async (old: BibimbapLink): Promise<BibimbapLink> => {
+    if (old.demo) return old // la souris simulée ne redémarre pas
+    await old.mouse.close().catch(() => {})
+    const deadline = Date.now() + 8000
+    let last = ''
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 400))
+      const list = await navigator.hid.getDevices()
+      const dev = list.find((d) => d.vendorId === old.device.vendorId && d.productId === old.device.productId && hasConfigChannel(d))
+      if (!dev) continue
+      try {
+        const link = await openBibimbap(dev, false)
+        attachBibimbap(link)
+        addLog('info', 'dongle revenu après le changement de polling')
+        return link
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e)
+      }
+    }
+    throw new Error(`le dongle ne revient pas après le changement de polling${last ? ` (${last})` : ''} : débranche et rebranche-le, puis reconnecte la souris`)
+  }
 
   /** Relit la souris Bibimbap sans la refermer (événement, fin d'écriture). */
   const refreshBibimbap = async () => {
@@ -394,14 +437,26 @@ export default function App() {
     try {
       const count = cfg.maxDpiStage.valid ? cfg.maxDpiStage.value : 4
       const writes = nordicWrites(patch, { maxRate: b.info.maxReportRate, count, active: cfg.currentDpi.valid ? cfg.currentDpi.value : 0 })
+      // Le polling en dernier : son écriture fait redémarrer la liaison du dongle.
+      const rate = writes.filter((w) => w.addr === NordicAddr.ReportRate)
+      const others = writes.filter((w) => w.addr !== NordicAddr.ReportRate)
+      let link = b
       b.mouse.allowNordicWrites = true
-      if (!(await b.mouse.setOnline(1))) throw new Error('La souris est éteinte ou hors de portée.')
       try {
-        for (const w of writes) await b.mouse.writeFlash(w.addr, w.bytes)
+        if (!(await b.mouse.setOnline(1))) throw new Error('La souris est éteinte ou hors de portée.')
+        for (const w of others) await b.mouse.writeFlash(w.addr, w.bytes)
+        for (const w of rate) {
+          // La liaison peut tomber avant ou après l'écho : c'est la relecture qui tranche.
+          await b.mouse.writeFlash(w.addr, w.bytes).catch((e) => addLog('info', `polling : ${e instanceof Error ? e.message : e} (liaison redémarrée)`))
+        }
       } finally {
         b.mouse.allowNordicWrites = false
       }
-      const { view: next, flash } = await readBibimbapView(b)
+      if (rate.length) {
+        setToast({ kind: 'busy', text: `${label} : le dongle redémarre…` })
+        link = await reconnectBibimbap(b)
+      }
+      const { view: next, flash } = await readBibimbapView(link)
       setView(next)
       const bad = writes.find((w) => w.bytes.some((v, i) => flash[w.addr + i] !== v))
       if (bad) throw new Error(`la souris n'a pas gardé la valeur écrite à 0x${bad.addr.toString(16)}`)
@@ -422,11 +477,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const connect = async () => {
+  /** `auto` : appareil (re)branché, sans clic ; seules les souris déjà autorisées sont ouvertes. */
+  const connect = async (auto = false) => {
     let devices: HIDDevice[]
     try {
-      devices = desktop ? await pulsarDevices() : []
-      if (!devices.length) devices = await navigator.hid.requestDevice({ filters: FILTERS })
+      devices = desktop || auto ? await pulsarDevices() : []
+      if (!devices.length && !auto) devices = await navigator.hid.requestDevice({ filters: FILTERS })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       return
@@ -565,13 +621,38 @@ export default function App() {
     const offs = [desktop.onForeground(setForeground), desktop.onConfig(setAutoConfig)]
     // Au lancement, puis quand le dongle est rebranché.
     pulsarDevices().then((d) => { if (d.length) connectRef.current() })
-    const onConnect = () => !fusionRef.current && setTimeout(() => connectRef.current(), 1000)
-    navigator.hid?.addEventListener('connect', onConnect)
-    return () => {
-      offs.forEach((off) => off())
-      navigator.hid?.removeEventListener('connect', onConnect)
-    }
+    return () => offs.forEach((off) => off())
   }, [])
+
+  // Souris ou dongle débranché / rebranché (appli et page web) : on relit tout seul.
+  // Page web : seulement les appareils déjà autorisés une fois (sinon « Connecter la souris »).
+  useEffect(() => {
+    if (!navigator.hid) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ours = (d: HIDDevice) => FILTERS.some((f) => f.vendorId === d.vendorId)
+    const onConnect = (e: HIDConnectionEvent) => {
+      // Pendant une écriture X2 V2, le dongle redémarre au changement de polling : l'écriture s'en charge.
+      if (!ours(e.device) || nordicBusyRef.current || fusionRef.current || bibimbapRef.current) return
+      clearTimeout(timer)
+      timer = setTimeout(() => void connectRef.current(true), 1000)
+    }
+    const onDisconnect = (e: HIDConnectionEvent) => {
+      const b = bibimbapRef.current
+      if (!b || nordicBusyRef.current || b.device !== e.device) return
+      addLog('info', `${e.device.productName} débranché`)
+      void closeRef.current?.().catch(() => {})
+      closeRef.current = null
+      setView(null)
+      setError('Souris débranchée : rebranche le dongle ou le câble, elle sera relue automatiquement.')
+    }
+    navigator.hid.addEventListener('connect', onConnect)
+    navigator.hid.addEventListener('disconnect', onDisconnect)
+    return () => {
+      clearTimeout(timer)
+      navigator.hid.removeEventListener('connect', onConnect)
+      navigator.hid.removeEventListener('disconnect', onDisconnect)
+    }
+  }, [addLog])
 
   // Mise à jour disponible (vérifiée par l'application de bureau) : rappel sous la version.
   useEffect(() => {
@@ -845,7 +926,7 @@ export default function App() {
           <button className="btn tall" disabled={busy} onClick={() => readFusion(MockFeinmannDongle.demo(), true)}>
             Mode démo
           </button>
-          <button className="btn tall inv" disabled={!supported || busy} onClick={connect}>
+          <button className="btn tall inv" disabled={!supported || busy} onClick={() => connect()}>
             {busy ? 'Lecture…' : view && !view.demo ? 'Relire la souris' : 'Connecter la souris'}
           </button>
           {update?.available && (
@@ -924,7 +1005,7 @@ export default function App() {
           ) : (
             <LegacyView view={view!} />
           )
-        ) : <Welcome busy={busy} supported={supported} onConnect={connect} onDemo={() => readFusion(MockFeinmannDongle.demo(), true)} />)}
+        ) : <Welcome busy={busy} supported={supported} onConnect={() => connect()} onDemo={() => readFusion(MockFeinmannDongle.demo(), true)} />)}
 
         {fusion && snap && (
           <>
