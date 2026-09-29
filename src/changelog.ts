@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.3',
+    items: [
+      'X2 V2 : plus de saut de batterie au branchement du câble. Le niveau est suivi par souris (dongle et câble confondus), et en charge la surtension (environ +10 points) est compensée comme dans le pilote Pulsar.',
+      'X2 V2 : historique de la batterie (graphique 24 h / 7 jours) dans Énergie, comme pour la F01.',
+    ],
+  },
+  {
     version: '0.33.2',
     items: [
       'X2 V2 : batterie calculée comme le pilote Pulsar, d’après la tension, puis lissée. Plus de sauts (50 → 25 %) : hors charge, elle ne remonte pas et baisse progressivement. Relue comme la F01 : chaque seconde, toutes les 10 s en jeu, en pause page cachée (page web).',

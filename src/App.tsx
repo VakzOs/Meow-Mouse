@@ -222,6 +222,8 @@ export default function App() {
   const [charge, setCharge] = useState<ChargePoint[]>([])
   const [discharge, setDischarge] = useState<DischargePoint[]>(loadDischarge)
   const [history, setHistory] = useState<Sample[]>(() => parseHistory(store.get(HISTORY_KEY)))
+  /** Historique de la batterie d'une souris Bibimbap (X2 V2), à part de celui de la F01. */
+  const [nordicHistory, setNordicHistory] = useState<Sample[]>([])
   const [firmware, setFirmware] = useState<FirmwareInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [toast, setToast] = useState<Toast>(null)
@@ -335,7 +337,8 @@ export default function App() {
   const shownBattery = (b: BibimbapLink, raw: Battery | null): Battery | null => {
     if (!raw) return null
     const measured = raw.voltageMv > 0 ? levelFromVoltage(raw.voltageMv, raw.charging) : raw.level
-    const key = `pv-bat-${hex4(b.device.vendorId)}-${hex4(b.device.productId)}-${b.info.mid}`
+    // Par souris (fabricant + modèle), pas par port : dongle et câble ont des identifiants USB différents.
+    const key = `pv-bat-${hex4(b.device.vendorId)}-${b.info.mid}`
     let prev: ShownBattery | null = null
     try {
       prev = JSON.parse(localStorage.getItem(key) ?? 'null')
@@ -349,6 +352,15 @@ export default function App() {
     } catch {
       /* stockage indisponible : lissage limité à cette lecture */
     }
+    // Historique (graphique d'Énergie), gardé 7 jours, une clé par souris.
+    const hkey = `${HISTORY_KEY}:${hex4(b.device.vendorId)}-${b.info.mid}`
+    setNordicHistory((h) => {
+      const base = h.length ? h : parseHistory(store.get(hkey))
+      const next = addSample(base, now, level, raw.charging)
+      if (next !== base) store.set(hkey, JSON.stringify(next))
+      return next
+    })
+    setNow(now)
     return { ...raw, level, measured: raw.level }
   }
 
@@ -1091,7 +1103,10 @@ export default function App() {
 
         {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? (
           bibimbap?.writable ? (
-            <NordicView view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
+            <>
+              <NordicView view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
+              {section === 'power' && !view!.demo && <BatteryChart history={nordicHistory} now={now} />}
+            </>
           ) : (
             <LegacyView view={view!} />
           )

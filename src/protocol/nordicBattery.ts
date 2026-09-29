@@ -24,19 +24,24 @@ export interface ShownBattery {
 
 /** Baisse et hausse maximales par seconde (pilote Bibimbap : 0,014 et 0,028 %/s). */
 const DOWN_PER_S = 0.014
+/** Surestimation de la mesure pendant la charge (points de %). */
+const CHARGE_OFFSET = 10
 const UP_PER_S = 0.028
 
 /**
  * Niveau affiché : repart de la mesure après 30 min sans lecture ; sinon suit la
  * mesure sans dépasser ces vitesses, et ne remonte pas hors charge (ni ne baisse
- * en charge). Une mesure à moins d'une minute de la précédente ne change rien.
+ * en charge, où la mesure est corrigée de la surtension). Une mesure à moins
+ * d'une minute de la précédente ne change rien.
  */
 export function smoothLevel(prev: ShownBattery | null, measured: number, charging: boolean, now: number): number {
   if (!prev) return measured
   const dt = Math.max(0, (now - prev.at) / 1000)
   if (dt > 1800) return measured
   if (dt < 60) return prev.level
-  const target = charging ? Math.max(prev.level, measured) : Math.min(prev.level, measured)
+  // En charge, la tension (donc la mesure) est gonflée d'environ 10 points :
+  // le pilote Pulsar ne monte que si la mesure dépasse l'affichage de plus de 10.
+  const target = charging ? Math.max(prev.level, measured - CHARGE_OFFSET) : Math.min(prev.level, measured)
   const lo = prev.level - DOWN_PER_S * dt
   const hi = prev.level + UP_PER_S * dt
   return Math.round(Math.min(hi, Math.max(lo, target)))
