@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.4',
+    items: [
+      'Pulsar X2 V2 reconnue : paliers DPI lus au bon format (ils affichaient 1048576), veille en minutes. Toujours en lecture seule.',
+    ],
+  },
+  {
     version: '0.29.3',
     items: [
       'CROSS/VAK : le viseur reste au centre du cadre et c’est l’image qu’on déplace dessous (glisser, clic, flèches), comme à l’écran.',
