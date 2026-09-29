@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { desktop } from '../desktop'
 import type { BibimbapData, MouseView } from '../model'
 import { NORDIC_DEBOUNCE_MAX, NORDIC_DPI_MAX, NORDIC_DPI_MIN, NORDIC_DPI_STEP, NORDIC_MAX_STAGES, NORDIC_RATES, type NordicPatch } from '../protocol/nordic'
 import { CloseIcon, Hint, Range, Segmented, Select } from './common'
@@ -136,6 +137,11 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
             disabled={busy}
             onPick={(hz) => void apply('Polling', { reportRate: hz })}
           />
+          {!desktop && (
+            <p className="small muted" style={{ margin: '10px 0 0' }}>
+              Le dongle redémarre à chaque changement : dans la page web, il faudra ensuite cliquer sur « Reconnecter la souris ».
+            </p>
+          )}
         </section>
 
         <section className="card">
