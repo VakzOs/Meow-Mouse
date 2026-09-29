@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { CROSS_BOX, cleanCross, crosshairSvg, imageLayout } from './crosshair'
+import { CROSS_BOX, cleanCross, crosshairSvg, imageLayout, patchImage, renameImagePrefs, selectImage } from './crosshair'
 
 describe('CROSS/VAK', () => {
   it('dessine une croix avec point : 4 branches + le point', () => {
@@ -55,5 +55,27 @@ describe('CROSS/VAK : images', () => {
     expect(sniff(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]))).toBe('png')
     expect(sniff(Buffer.from('GIF89a000000'))).toBe('gif')
     expect(sniff(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull()
+  })
+})
+
+describe('CROSS/VAK : réglage mémorisé par image', () => {
+  it('chaque image garde son point de visée et sa taille', () => {
+    let c = cleanCross({ image: 'a.png' })
+    c = cleanCross({ ...c, ...patchImage(c, { imageAx: 120, imageAy: 300 }) })
+    c = cleanCross({ ...c, ...patchImage(c, { imageScale: 60 }) })
+    c = cleanCross({ ...c, ...selectImage(c, 'b.png') })
+    expect(c).toMatchObject({ image: 'b.png', imageAx: 500, imageAy: 500, imageScale: 100 })
+    c = cleanCross({ ...c, ...patchImage(c, { imageAx: 900 }) })
+    c = cleanCross({ ...c, ...selectImage(c, 'a.png') })
+    expect(c).toMatchObject({ image: 'a.png', imageAx: 120, imageAy: 300, imageScale: 60 })
+    c = cleanCross({ ...c, ...selectImage(c, 'b.png') })
+    expect(c.imageAx).toBe(900)
+  })
+
+  it('suit une retouche enregistrée, disparaît avec l’image', () => {
+    const c = cleanCross({ image: 'a.png', imagePrefs: { 'a.png': { ax: 1, ay: 2, scale: 30 }, '../x.png': { ax: 1 } } })
+    expect(Object.keys(c.imagePrefs)).toEqual(['a.png'])
+    expect(renameImagePrefs(c, 'a.png', 'a-e1.png')).toEqual({ 'a-e1.png': { ax: 1, ay: 2, scale: 30 } })
+    expect(renameImagePrefs(c, 'a.png', null)).toEqual({})
   })
 })

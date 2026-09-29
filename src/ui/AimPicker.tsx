@@ -7,7 +7,7 @@ const H = 360
 
 type View = { zoom: number; ox: number; oy: number }
 type Mode = 'aim' | 'wand' | 'erase' | 'restore'
-type Drag = { x: number; y: number; ox: number; oy: number; moved: boolean; pan: boolean; paint: boolean; lx: number; ly: number }
+type Drag = { x: number; y: number; ox: number; oy: number; ax: number; ay: number; moved: boolean; pan: boolean; paint: boolean; lx: number; ly: number }
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'aim', label: 'Point de visée' },
@@ -17,15 +17,16 @@ const MODES: { value: Mode; label: string }[] = [
 ]
 
 const HELP: Record<Mode, string> = {
-  aim: 'Clic : placer le point · molette : zoomer · glisser : se déplacer · flèches : ajuster au pixel (Maj : 10 px)',
+  aim: 'Le viseur reste au centre : glisse l’image pour placer dessous la zone voulue · clic : amener ce point au centre · molette : zoomer · flèches : ajuster au pixel (Maj : 10 px)',
   wand: 'Clique sur le fond : la zone de couleur proche qui touche le clic est effacée. Commence par une tolérance basse. Clic droit glissé : se déplacer.',
   erase: 'Peins pour effacer à la main. Clic droit glissé : se déplacer.',
   restore: 'Peins pour remettre l’image d’origine (contours effacés par erreur). Clic droit glissé : se déplacer.',
 }
 
 /**
- * Choix du point de visée d'une image : clic pour placer le point, molette ou
- * boutons pour zoomer, glisser pour se déplacer, flèches pour ajuster au pixel.
+ * Choix du point de visée d'une image : le viseur reste au centre du cadre et
+ * c'est l'image qu'on déplace dessous (glisser, clic, flèches au pixel), comme
+ * elle sera placée à l'écran. Molette ou boutons pour zoomer.
  * Le point est en ‰ de la largeur et de la hauteur de l'image.
  * Retouche du fond : baguette (zone de couleur proche), gomme et pinceau de
  * restauration ; l'image retouchée est dessinée dans un canvas affiché tel quel.
@@ -59,6 +60,11 @@ export default function AimPicker({
   const [undoCount, setUndoCount] = useState(0)
   const [saving, setSaving] = useState(false)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
+  /** Point de visée affiché, suivi en direct pendant un glisser (enregistré au relâchement). */
+  const [aim, setAim] = useState({ ax, ay })
+  useEffect(() => {
+    if (!drag.current) setAim({ ax, ay })
+  }, [ax, ay])
   const imgEl = useRef<HTMLImageElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const original = useRef<HTMLCanvasElement | null>(null)
@@ -80,6 +86,8 @@ export default function AimPicker({
   const w = nat ? nat.w * scale : 0
   const h = nat ? nat.h * scale : 0
   const edit = mode !== 'aim'
+  // Mode visée : l'image est placée pour que le point de visée tombe au centre du cadre.
+  const o = edit || !nat ? { ox: view.ox, oy: view.oy } : { ox: cw / 2 - (aim.ax / 1000) * w, oy: H / 2 - (aim.ay / 1000) * h }
 
   /** Contexte de retouche : au premier usage, copie l'image d'origine dans le canvas. */
   const ctx = (): CanvasRenderingContext2D | null => {
@@ -180,11 +188,10 @@ export default function AimPicker({
     const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir))]
     if (next !== view.zoom) zoomTo(next, mx, my)
   }
-  /** Zoom centré sur le point de visée (pratique pour l'ajuster). */
-  const zoomOnAim = (zoom: number) => {
-    if (!nat) return
-    const s = fit * zoom
-    setView(clamp({ zoom, ox: cw / 2 - (ax / 1000) * nat.w * s, oy: H / 2 - (ay / 1000) * nat.h * s }, s))
+  /** Passage d'un outil à l'autre : en retouche, on part de la vue de la visée. */
+  const pickMode = (m: Mode) => {
+    if (m !== 'aim' && mode === 'aim') setView((v) => ({ ...v, ox: o.ox, oy: o.oy }))
+    setMode(m)
   }
 
   useEffect(() => {
@@ -210,7 +217,7 @@ export default function AimPicker({
       if (disabled) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
-      stepRef.current(e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top)
+      stepRef.current(e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top) // en visée : toujours autour du centre
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -219,7 +226,7 @@ export default function AimPicker({
   /** Position de la souris en pixels de l'image. */
   const toImage = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
-    return { x: (e.clientX - r.left - view.ox) / scale, y: (e.clientY - r.top - view.oy) / scale }
+    return { x: (e.clientX - r.left - o.ox) / scale, y: (e.clientY - r.top - o.oy) / scale }
   }
 
   const onDown = (e: React.PointerEvent) => {
@@ -229,7 +236,7 @@ export default function AimPicker({
     e.currentTarget.setPointerCapture(e.pointerId)
     const paintNow = !pan && (mode === 'erase' || mode === 'restore')
     const p = toImage(e)
-    drag.current = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false, pan, paint: paintNow, lx: p.x, ly: p.y }
+    drag.current = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, ax: aim.ax, ay: aim.ay, moved: false, pan, paint: paintNow, lx: p.x, ly: p.y }
     if (paintNow) {
       const g = ctx()
       if (!g) return
@@ -253,16 +260,28 @@ export default function AimPicker({
     const dy = e.clientY - d.y
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
+    if (!edit && nat) {
+      // L'image suit la souris : le point sous le viseur change d'autant.
+      const k = (v: number) => Math.round(Math.min(1000, Math.max(0, v)))
+      setAim({ ax: k(d.ax - (dx / w) * 1000), ay: k(d.ay - (dy / h) * 1000) })
+      return
+    }
     setView((v) => clamp({ ...v, ox: d.ox + dx, oy: d.oy + dy }, scale))
   }
   const onUp = (e: React.PointerEvent) => {
     const d = drag.current
     drag.current = null
-    if (!d || d.moved || d.pan || d.paint || !nat) return
+    if (!d || !nat) return
+    if (!edit && d.moved) {
+      onPick(aim.ax, aim.ay)
+      return
+    }
+    if (d.moved || d.pan || d.paint) return
     const p = toImage(e)
     if (mode === 'wand') wand(Math.floor(p.x), Math.floor(p.y))
     else if (mode === 'aim') {
       const k = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000)
+      setAim({ ax: k(p.x / nat.w), ay: k(p.y / nat.h) })
       onPick(k(p.x / nat.w), k(p.y / nat.h))
     }
   }
@@ -284,18 +303,19 @@ export default function AimPicker({
     const m = moves[e.key]
     if (m) {
       e.preventDefault()
+      setAim({ ax: c(ax + m[0]), ay: c(ay + m[1]) })
       onPick(c(ax + m[0]), c(ay + m[1]))
     }
   }
 
-  const px = nat ? `${Math.round((ax / 1000) * nat.w)} × ${Math.round((ay / 1000) * nat.h)} px` : ''
-  const layer = { left: view.ox, top: view.oy, width: w || undefined, height: h || undefined, imageRendering: scale >= 3 ? 'pixelated' : 'auto' } as const
+  const px = nat ? `${Math.round((aim.ax / 1000) * nat.w)} × ${Math.round((aim.ay / 1000) * nat.h)} px` : ''
+  const layer = { left: o.ox, top: o.oy, width: w || undefined, height: h || undefined, imageRendering: scale >= 3 ? 'pixelated' : 'auto' } as const
   const brushing = (mode === 'erase' || mode === 'restore') && cursor && !disabled
 
   return (
     <div className="aim">
       <div className="aim-bar">
-        <Segmented label="Outil" className="inline" options={MODES} value={mode} disabled={disabled || saving} onPick={setMode} />
+        <Segmented label="Outil" className="inline" options={MODES} value={mode} disabled={disabled || saving} onPick={pickMode} />
         <div className="inline">
           {!edit && <span className="small aim-px">{px}</span>}
           <button className="btn ghost" aria-label="Dézoomer" disabled={disabled || view.zoom <= 1} onClick={() => step(-1)}>
@@ -305,11 +325,6 @@ export default function AimPicker({
           <button className="btn ghost" aria-label="Zoomer" disabled={disabled || view.zoom >= 16} onClick={() => step(1)}>
             +
           </button>
-          {!edit && (
-            <button className="btn" disabled={disabled} onClick={() => zoomOnAim(8)}>
-              Zoom sur le point
-            </button>
-          )}
           <button className="btn" disabled={disabled || view.zoom === 1} onClick={() => zoomTo(1)}>
             Tout voir
           </button>
@@ -375,7 +390,7 @@ export default function AimPicker({
           style={{ ...layer, visibility: nat && !editing ? 'visible' : 'hidden' }}
         />
         <canvas ref={cv} style={{ ...layer, visibility: editing ? 'visible' : 'hidden' }} />
-        {nat && mode === 'aim' && <i style={{ left: view.ox + (ax / 1000) * w, top: view.oy + (ay / 1000) * h }} />}
+        {nat && mode === 'aim' && <i style={{ left: cw / 2, top: H / 2 }} />}
         {brushing && <b className="aim-brush" style={{ left: cursor.x, top: cursor.y, width: brush * scale, height: brush * scale }} />}
       </div>
     </div>

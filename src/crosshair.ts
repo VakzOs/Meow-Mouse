@@ -27,11 +27,19 @@ export interface CrossConfig {
   /** Point de l'image placé au centre de l'écran, en ‰ de sa largeur et de sa hauteur. */
   imageAx: number
   imageAy: number
+  /** Réglages mémorisés pour chaque image de la bibliothèque (point de visée, taille). */
+  imagePrefs: Record<string, ImagePref>
+}
+
+export interface ImagePref {
+  ax: number
+  ay: number
+  scale: number
 }
 
 export const CROSS_DEFAULT: CrossConfig = {
   enabled: false, onlyGames: true, style: 'cross-dot', color: '#ffd60a', size: 8, thickness: 2, gap: 4, dot: 2, outline: true, opacity: 100,
-  image: '', imageScale: 100, imageAx: 500, imageAy: 500,
+  image: '', imageScale: 100, imageAx: 500, imageAy: 500, imagePrefs: {},
 }
 
 export const CROSS_STYLES: CrossStyle[] = ['cross', 'cross-dot', 'dot', 'circle', 'circle-dot', 't', 'none']
@@ -66,7 +74,40 @@ export function cleanCross(v: unknown): CrossConfig {
     imageScale: num(c.imageScale, 5, 400, CROSS_DEFAULT.imageScale),
     imageAx: num(c.imageAx, 0, 1000, CROSS_DEFAULT.imageAx),
     imageAy: num(c.imageAy, 0, 1000, CROSS_DEFAULT.imageAy),
+    imagePrefs: cleanPrefs(c.imagePrefs),
   }
+}
+
+const MAX_PREFS = 200
+
+function cleanPrefs(v: unknown): Record<string, ImagePref> {
+  const out: Record<string, ImagePref> = {}
+  if (!v || typeof v !== 'object') return out
+  for (const [file, p] of Object.entries(v as Record<string, Partial<ImagePref>>).slice(0, MAX_PREFS)) {
+    if (!CROSS_IMAGE_RE.test(file) || !p || typeof p !== 'object') continue
+    out[file] = { ax: num(p.ax, 0, 1000, 500), ay: num(p.ay, 0, 1000, 500), scale: num(p.scale, 5, 400, 100) }
+  }
+  return out
+}
+
+/** Réglage de l'image courante modifié : il est aussi mémorisé pour cette image. */
+export function patchImage(c: CrossConfig, patch: Partial<Pick<CrossConfig, 'imageAx' | 'imageAy' | 'imageScale'>>): Partial<CrossConfig> {
+  const next = { ...c, ...patch }
+  if (!c.image) return patch
+  return { ...patch, imagePrefs: { ...c.imagePrefs, [c.image]: { ax: next.imageAx, ay: next.imageAy, scale: next.imageScale } } }
+}
+
+/** Choix d'une image : reprend son réglage mémorisé (centre et 100 % sinon). */
+export function selectImage(c: CrossConfig, file: string): Partial<CrossConfig> {
+  if (!file) return { image: '' }
+  const p = c.imagePrefs[file] ?? { ax: 500, ay: 500, scale: 100 }
+  return { image: file, imageAx: p.ax, imageAy: p.ay, imageScale: p.scale, imagePrefs: { ...c.imagePrefs, [file]: p } }
+}
+
+/** Image renommée (retouche enregistrée) ou retirée : son réglage suit ou disparaît. */
+export function renameImagePrefs(c: CrossConfig, from: string, to: string | null): Record<string, ImagePref> {
+  const { [from]: p, ...rest } = c.imagePrefs
+  return to && p ? { ...rest, [to]: p } : rest
 }
 
 export interface ImageLayout {
