@@ -10,7 +10,8 @@ import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
 import { MockX2V2 } from './protocol/mock'
-import { PulsarMouse, hasConfigChannel, type DeviceInfo, type HidLike, type LogDirection } from './protocol/device'
+import { PulsarMouse, hasConfigChannel, type Battery, type DeviceInfo, type HidLike, type LogDirection } from './protocol/device'
+import { levelFromVoltage, smoothLevel, type ShownBattery } from './protocol/nordicBattery'
 import { toHex } from './protocol/frame'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
@@ -327,6 +328,30 @@ export default function App() {
       return fromFusion(snap, device.productName, device.productId, demo)
     })
 
+  /**
+   * Batterie affichée comme le pilote Pulsar : pourcentage d'après la tension,
+   * lissé (ne remonte pas hors charge, baisse progressivement), mémorisé par souris.
+   */
+  const shownBattery = (b: BibimbapLink, raw: Battery | null): Battery | null => {
+    if (!raw) return null
+    const measured = raw.voltageMv > 0 ? levelFromVoltage(raw.voltageMv, raw.charging) : raw.level
+    const key = `pv-bat-${hex4(b.device.vendorId)}-${hex4(b.device.productId)}-${b.info.mid}`
+    let prev: ShownBattery | null = null
+    try {
+      prev = JSON.parse(localStorage.getItem(key) ?? 'null')
+    } catch {
+      prev = null
+    }
+    const now = Date.now()
+    const level = smoothLevel(prev, measured, raw.charging, now)
+    try {
+      if (!prev || now - prev.at >= 60_000) localStorage.setItem(key, JSON.stringify({ level, at: now }))
+    } catch {
+      /* stockage indisponible : lissage limité à cette lecture */
+    }
+    return { ...raw, level, measured: raw.level }
+  }
+
   /** Lecture complète d'une souris Bibimbap déjà ouverte (aussi après une écriture). */
   const readBibimbapView = async (b: BibimbapLink): Promise<{ view: MouseView; flash: Uint8Array }> => {
     const { mouse, info, device, demo } = b
@@ -334,7 +359,7 @@ export default function App() {
     try {
       const flash = await mouse.readConfigImage()
       if (decodeConfig(flash).nordicDpi) await mouse.readNordicMacros(flash)
-      const battery = await mouse.battery().catch(() => null)
+      const battery = shownBattery(b, await mouse.battery().catch(() => null))
       const firmware = await mouse.firmwareVersion()
       const dongle = info.wired ? null : await mouse.dongleVersion()
       const profile = await mouse.currentProfile()
@@ -648,6 +673,37 @@ export default function App() {
     pulsarDevices().then((d) => { if (d.length) connectRef.current() })
     return () => offs.forEach((off) => off())
   }, [])
+
+  // Batterie d'une souris Bibimbap (X2 V2), au même rythme que la F01 : chaque seconde,
+  // en pause page cachée (page web), toutes les 10 s en jeu. Le pilote Pulsar le fait
+  // toutes les 5 s avec la même séquence (réveil, batterie, fin) : la souris peut dormir.
+  useEffect(() => {
+    if (!bibimbap) return
+    let running = false
+    let lastRead = 0
+    const t = setInterval(async () => {
+      const b = bibimbapRef.current
+      if (!b || b !== bibimbap || running || nordicBusyRef.current || (document.hidden && !desktop)) return
+      if (inGameRef.current && Date.now() - lastRead < 10_000) return
+      lastRead = Date.now()
+      running = true
+      b.mouse.quiet = true // chaque seconde : pas dans le Journal HID
+      try {
+        if (!(await b.mouse.setOnline(1))) return // souris en veille : rien à lire
+        const raw = await b.mouse.battery()
+        await b.mouse.setOnline(0)
+        const battery = shownBattery(b, raw)
+        setView((v) => (v && v.protocol === 'bibimbap' && bibimbapRef.current === b ? { ...v, battery } : v))
+      } catch {
+        /* hors de portée ou débranchée : on réessaiera */
+      } finally {
+        b.mouse.quiet = false
+        running = false
+      }
+    }, 1_000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bibimbap])
 
   // Souris ou dongle débranché / rebranché (appli et page web) : on relit tout seul.
   // Page web : seulement les appareils déjà autorisés une fois (sinon « Connecter la souris »).

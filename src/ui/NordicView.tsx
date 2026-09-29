@@ -547,6 +547,23 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
               onPick={(v) => void apply('LOD', { lod: v })}
             />
           </div>
+          <div className="row">
+            <span>
+              Debounce
+              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans TEST/VAK)." />
+            </span>
+            <div className="inline">
+              <Range
+                value={c.debounce.valid ? c.debounce.value : 0}
+                min={0}
+                max={NORDIC_DEBOUNCE_MAX}
+                width={200}
+                disabled={busy || !c.debounce.valid}
+                format={(v) => `${v} ms`}
+                onCommit={(v) => void apply('Debounce', { debounce: v })}
+              />
+            </div>
+          </div>
           {toggles.map((t) => (
             <div key={t.key} className="row">
               <span>
@@ -588,23 +605,6 @@ function Power({ c, busy, apply }: { c: BibimbapData['config']; busy: boolean; a
               </option>
             ))}
           </Select>
-        </div>
-        <div className="row">
-          <span>
-            Debounce
-            <Hint text="Délai d'anti-rebond des clics. Plus bas, les clics sont plus rapides ; trop bas, un clic peut compter double." />
-          </span>
-          <div className="inline">
-            <Range
-              value={c.debounce.valid ? c.debounce.value : 0}
-              min={0}
-              max={NORDIC_DEBOUNCE_MAX}
-              width={200}
-              disabled={busy || !c.debounce.valid}
-              format={(v) => `${v} ms`}
-              onCommit={(v) => void apply('Debounce', { debounce: v })}
-            />
-          </div>
         </div>
       </section>
     </div>

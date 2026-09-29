@@ -44,6 +44,8 @@ export interface Battery {
   level: number
   charging: boolean
   voltageMv: number
+  /** Pourcentage brut renvoyé par la souris, quand `level` est calculé et lissé par l'appli. */
+  measured?: number
 }
 
 interface Pending {
@@ -79,6 +81,8 @@ export class PulsarMouse {
   retries = 5
   /** Écriture des réglages « Nordic » permise (souris reconnue, format vérifié). */
   allowNordicWrites = false
+  /** Pas de trace dans le journal (lectures périodiques de la batterie). */
+  quiet = false
   /** Rapport spontané de la souris (0x0A : palier DPI ou profil changé sur la souris). */
   onEvent: ((r: Uint8Array) => void) | null = null
 
@@ -100,7 +104,7 @@ export class PulsarMouse {
   private handleReport(e: HIDInputReportEvent) {
     if (e.reportId !== REPORT_ID) return
     const r = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength).slice()
-    this.log('in', toHex(r) + (isValidFrame(r) ? '' : '  (checksum invalide)'))
+    if (!this.quiet || r[0] === Cmd.StatusChanged) this.log('in', toHex(r) + (isValidFrame(r) ? '' : '  (checksum invalide)'))
     if (this.pending?.match(r)) {
       const p = this.pending
       this.pending = null
@@ -136,7 +140,7 @@ export class PulsarMouse {
         this.pending = { match, resolve }
         setTimeout(() => resolve(null), this.timeoutMs)
       })
-      this.log('out', toHex(frame))
+      if (!this.quiet) this.log('out', toHex(frame))
       await this.device.sendReport(REPORT_ID, frame)
       const r = await response
       this.pending = null
