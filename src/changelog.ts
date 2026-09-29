@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.1',
+    items: [
+      'X2 V2 : la carte d’éclairage devient « Témoin DPI ». La souris n’a pas d’autre LED : la couleur à part, sans effet, est retirée ; effet, luminosité et vitesse s’appliquent au témoin.',
+    ],
+  },
+  {
     version: '0.32.0',
     items: [
       'Pulsar X2 V2 : éclairage réglable. LED éteinte, fixe ou en respiration, couleur, luminosité (10 crans), vitesse de respiration et couleur de chaque palier DPI.',

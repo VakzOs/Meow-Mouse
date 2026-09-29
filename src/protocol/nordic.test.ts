@@ -46,7 +46,7 @@ describe('X2 V2 : encodage des réglages', () => {
     expect(isNordicWritable(0x78, 4)).toBe(false) // pas de 7e bouton sur la X2 V2
     expect(isNordicWritable(0x2c, 16)).toBe(true) // couleurs des 4 paliers
     expect(isNordicWritable(0x3c, 4)).toBe(false) // pas de 5e palier
-    expect(isNordicWritable(0x58, 1)).toBe(false) // bloc inconnu après la couleur de LED
+    expect(isNordicWritable(0x54, 4)).toBe(false) // 0x54 : rien dans le pilote Bibimbap
     expect(isNordicWritable(0x100, 192)).toBe(true) // raccourcis des 6 boutons
     expect(isNordicWritable(0x1c0, 1)).toBe(false)
     expect(isNordicWritable(0x1b00, 2)).toBe(false)
@@ -141,7 +141,7 @@ describe('X2 V2 : éclairage', () => {
 
   it('lit la LED actuelle (éteinte, respiration, 128, vitesse 3)', () => {
     const c = decodeConfig(new MockX2V2().flash)
-    expect(c.nordicLed).toMatchObject({ on: { value: 0, valid: true }, effect: { value: 2 }, brightness: { value: 0x80 }, speed: { value: 3 }, color: '#ff00ff' })
+    expect(c.nordicLed).toMatchObject({ on: { value: 0, valid: true }, effect: { value: 2 }, brightness: { value: 0x80 }, speed: { value: 3 } })
     expect(c.dpis.map((d) => d.color)).toEqual(['#00ffff', '#0000ff', '#ff00ff', '#ffffff'])
   })
 
@@ -151,11 +151,11 @@ describe('X2 V2 : éclairage', () => {
     m.timeoutMs = 20
     await m.open()
     m.allowNordicWrites = true
-    const w = nordicWrites({ stageColors: [{ stage: 1, color: '#ff8800' }], led: { on: true, breathing: false, brightness: 0xff, speed: 5, color: '#00ff00' } }, cur)
+    const w = nordicWrites({ stageColors: [{ stage: 1, color: '#ff8800' }], led: { on: true, breathing: false, brightness: 0xff, speed: 5 } }, cur)
     for (const x of w) await m.writeFlash(x.addr, x.bytes)
     const c = decodeConfig(await m.readConfigImage())
     expect(c.dpis[1].color).toBe('#ff8800')
-    expect(c.nordicLed).toMatchObject({ on: { value: 1, valid: true }, effect: { value: 1, valid: true }, brightness: { value: 0xff, valid: true }, speed: { value: 5, valid: true }, color: '#00ff00' })
+    expect(c.nordicLed).toMatchObject({ on: { value: 1, valid: true }, effect: { value: 1, valid: true }, brightness: { value: 0xff, valid: true }, speed: { value: 5, valid: true } })
     expect(() => nordicWrites({ led: { brightness: 100 } }, cur)).toThrow()
     expect(() => nordicWrites({ stageColors: [{ stage: 4, color: '#000000' }] }, cur)).toThrow()
   })
