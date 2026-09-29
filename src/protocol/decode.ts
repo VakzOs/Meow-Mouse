@@ -1,5 +1,6 @@
 import { Addr, KeyType, MouseButton } from './constants'
 import { blockChecksum } from './frame'
+import { NORDIC_BUTTONS, decodeNordicButton, type NordicBinding } from './nordic'
 
 // Décodage de l'image mémoire de configuration. Les réglages simples sont
 // stockés en paires [valeur, 0x55 - valeur] : une paire invalide signifie
@@ -113,6 +114,8 @@ export interface MouseConfig {
   reportRate: number
   /** Paliers DPI au format « Nordic » (X2 V2…) plutôt que la table 3955 de la F01. */
   nordicDpi: boolean
+  /** Boutons au format « Nordic » (seulement si nordicDpi). */
+  nordicButtons?: NordicBinding[]
   maxDpiStage: Setting
   currentDpi: Setting
   lod: Setting
@@ -155,6 +158,7 @@ export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
   return {
     reportRate: decodeReportRate(flash[Addr.ReportRate]),
     nordicDpi: nordic,
+    nordicButtons: nordic ? NORDIC_BUTTONS.map((b) => decodeNordicButton(flash, b.slot)) : undefined,
     maxDpiStage: readSetting(flash, Addr.MaxDpiStage),
     currentDpi: readSetting(flash, Addr.CurrentDpi),
     lod: readSetting(flash, Addr.LOD),

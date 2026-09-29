@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeConfig, decodeNordicStage } from './decode'
 import { PulsarMouse, ProtocolError } from './device'
 import { MockX2V2 } from './mock'
-import { NordicAddr, encodeNordicStage, isNordicWritable, nordicWrites } from './nordic'
+import { NORDIC_FACTORY_BUTTONS, NordicAddr, NordicMouse, buildShortcut, decodeNordicButton, encodeNordicStage, isNordicWritable, nordicButtonWrites, nordicWrites, parseShortcut } from './nordic'
 
 const cur = { maxRate: 4000, count: 4, active: 2 }
 
@@ -42,7 +42,11 @@ describe('X2 V2 : encodage des réglages', () => {
   it("n'autorise que les adresses de réglages connues", () => {
     expect(isNordicWritable(0x0c, 16)).toBe(true)
     expect(isNordicWritable(0x0c, 17)).toBe(false) // déborderait sur les couleurs
-    expect(isNordicWritable(0x60, 4)).toBe(false) // boutons : pas encore
+    expect(isNordicWritable(0x60, 24)).toBe(true) // 6 boutons
+    expect(isNordicWritable(0x78, 4)).toBe(false) // pas de 7e bouton sur la X2 V2
+    expect(isNordicWritable(0x2c, 4)).toBe(false) // couleurs : pas encore
+    expect(isNordicWritable(0x100, 192)).toBe(true) // raccourcis des 6 boutons
+    expect(isNordicWritable(0x1c0, 1)).toBe(false)
     expect(isNordicWritable(0x1b00, 2)).toBe(false)
   })
 })
@@ -78,7 +82,7 @@ describe('X2 V2 : écriture sur la souris (simulée)', () => {
   it('refuse une écriture hors des réglages, même autorisée', async () => {
     const { m } = await open()
     m.allowNordicWrites = true
-    await expect(m.writeFlash(0x60, [1, 1, 0, 0x53])).rejects.toThrow(/refusée/)
+    await expect(m.writeFlash(0x78, [1, 1, 0, 0x53])).rejects.toThrow(/refusée/)
   })
 
   it('signale les changements faits sur la souris', async () => {
@@ -87,5 +91,40 @@ describe('X2 V2 : écriture sur la souris (simulée)', () => {
     m.onEvent = (r) => seen.push(r[5])
     dev.emitEvent(1)
     expect(seen).toEqual([1])
+  })
+})
+
+describe('X2 V2 : boutons', () => {
+  it("lit les boutons d'usine (octets réels)", () => {
+    const dev = new MockX2V2()
+    expect([0, 1, 2, 3, 4, 5].map((i) => decodeNordicButton(dev.flash, i))).toEqual(NORDIC_FACTORY_BUTTONS)
+  })
+
+  it('encode les boutons comme pulsar-mouse-linux', () => {
+    expect(nordicButtonWrites(3, { kind: 'mouse', mask: NordicMouse.forward })).toEqual([{ addr: 0x6c, bytes: [0x01, 0x10, 0x00, 0x44] }])
+    expect(nordicButtonWrites(5, { kind: 'dpi' })).toEqual([{ addr: 0x74, bytes: [0x02, 0x01, 0x00, 0x52] }])
+    expect(nordicButtonWrites(4, { kind: 'off' })).toEqual([{ addr: 0x70, bytes: [0, 0, 0, 0x55] }])
+    // Ctrl + C : appui Ctrl, appui C, relâchement C, relâchement Ctrl.
+    expect(buildShortcut(0x01, 0x06)).toEqual([4, 0x80, 1, 0, 0x81, 6, 0, 0x41, 6, 0, 0x40, 1, 0, (0x55 - (4 + 0x80 + 1 + 0x81 + 6 + 0x41 + 6 + 0x40 + 1)) & 0xff])
+    expect(parseShortcut(buildShortcut(0x05, 0x3a))).toEqual({ mods: 0x05, key: 0x3a })
+    const w = nordicButtonWrites(4, { kind: 'key', mods: 0x02, key: 0x04 })
+    expect(w[0].addr).toBe(0x180)
+    expect(w[0].bytes).toHaveLength(32)
+    expect(w[1]).toEqual({ addr: 0x70, bytes: [0x05, 0x01, 0x80, (0x55 - 0x05 - 0x01 - 0x80) & 0xff] })
+    expect(() => nordicButtonWrites(6, { kind: 'dpi' })).toThrow()
+  })
+
+  it('écrit un raccourci et le relit', async () => {
+    const dev = new MockX2V2()
+    const m = new PulsarMouse(dev)
+    m.timeoutMs = 20
+    await m.open()
+    m.allowNordicWrites = true
+    for (const w of nordicButtonWrites(3, { kind: 'key', mods: 0x01, key: 0x06 })) await m.writeFlash(w.addr, w.bytes)
+    for (const w of nordicButtonWrites(4, { kind: 'off' })) await m.writeFlash(w.addr, w.bytes)
+    const c = decodeConfig(await m.readConfigImage())
+    expect(c.nordicButtons?.[3]).toEqual({ kind: 'key', mods: 0x01, key: 0x06 })
+    expect(c.nordicButtons?.[4]).toEqual({ kind: 'off' })
+    expect(c.nordicButtons?.[0]).toEqual({ kind: 'mouse', mask: NordicMouse.left })
   })
 })
