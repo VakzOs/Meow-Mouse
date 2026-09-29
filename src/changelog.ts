@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.4',
+    items: [
+      'X2 V2 : estimations comme pour la F01. Autonomie restante sur batterie (« ~ restantes ») et temps jusqu’à 100 % en charge, avec des mesures propres à cette souris (plus de mélange avec la F01).',
+    ],
+  },
+  {
     version: '0.33.3',
     items: [
       'X2 V2 : plus de saut de batterie au branchement du câble. Le niveau est suivi par souris (dongle et câble confondus), et en charge la surtension (environ +10 points) est compensée comme dans le pilote Pulsar.',
