@@ -674,22 +674,33 @@ export default function App() {
     return () => offs.forEach((off) => off())
   }, [])
 
-  // Batterie d'une souris Bibimbap (X2 V2) : relue chaque minute (pas seulement à la connexion).
+  // Batterie d'une souris Bibimbap (X2 V2), au même rythme que la F01 : chaque seconde,
+  // en pause page cachée (page web), toutes les 10 s en jeu. Le pilote Pulsar le fait
+  // toutes les 5 s avec la même séquence (réveil, batterie, fin) : la souris peut dormir.
   useEffect(() => {
     if (!bibimbap) return
+    let running = false
+    let lastRead = 0
     const t = setInterval(async () => {
       const b = bibimbapRef.current
-      if (!b || b !== bibimbap || nordicBusyRef.current) return
+      if (!b || b !== bibimbap || running || nordicBusyRef.current || (document.hidden && !desktop)) return
+      if (inGameRef.current && Date.now() - lastRead < 10_000) return
+      lastRead = Date.now()
+      running = true
+      b.mouse.quiet = true // chaque seconde : pas dans le Journal HID
       try {
-        if (!(await b.mouse.setOnline(1))) return
+        if (!(await b.mouse.setOnline(1))) return // souris en veille : rien à lire
         const raw = await b.mouse.battery()
         await b.mouse.setOnline(0)
         const battery = shownBattery(b, raw)
         setView((v) => (v && v.protocol === 'bibimbap' && bibimbapRef.current === b ? { ...v, battery } : v))
       } catch {
-        /* souris en veille ou hors de portée : on réessaiera */
+        /* hors de portée ou débranchée : on réessaiera */
+      } finally {
+        b.mouse.quiet = false
+        running = false
       }
-    }, 60_000)
+    }, 1_000)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bibimbap])

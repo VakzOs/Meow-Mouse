@@ -10,7 +10,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.33.2',
     items: [
-      'X2 V2 : batterie calculée comme le pilote Pulsar, d’après la tension, puis lissée. Plus de sauts (50 → 25 %) : hors charge, elle ne remonte pas et baisse progressivement. Relue chaque minute.',
+      'X2 V2 : batterie calculée comme le pilote Pulsar, d’après la tension, puis lissée. Plus de sauts (50 → 25 %) : hors charge, elle ne remonte pas et baisse progressivement. Relue comme la F01 : chaque seconde, toutes les 10 s en jeu, en pause page cachée (page web).',
       'X2 V2 : le debounce passe dans Performance, carte Capteur, comme pour la F01.',
     ],
   },
