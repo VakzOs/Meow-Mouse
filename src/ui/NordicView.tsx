@@ -56,8 +56,8 @@ function Lighting({ view, busy, apply }: { view: MouseView; busy: boolean; apply
     <div className="grid-2">
       <section className="card">
         <h2>
-          Effet
-          <Hint text="Témoin lumineux de la souris : éteint, couleur fixe ou respiration (la lumière monte et descend doucement)." />
+          Témoin DPI
+          <Hint text="La X2 V2 n'a qu'un témoin lumineux : il prend la couleur du palier DPI actif. Ici, son effet : éteint, fixe ou respiration (la lumière monte et descend doucement)." />
         </h2>
         <div style={{ padding: '8px 20px 16px' }}>
           <Segmented
@@ -75,15 +75,8 @@ function Lighting({ view, busy, apply }: { view: MouseView; busy: boolean; apply
         </div>
         <div className="row">
           <span>
-            Couleur
-            <Hint text="Couleur de la LED quand elle est allumée." />
-          </span>
-          <ColorInput value={led.color} disabled={busy} label="Couleur de la LED" onCommit={(col) => void apply('Couleur de la LED', { led: { color: col } })} />
-        </div>
-        <div className="row">
-          <span>
             Luminosité
-            <Hint text="Intensité de la LED, en 10 crans comme dans Fusion. Plus bas, un peu plus d'autonomie." />
+            <Hint text="Intensité du témoin, en 10 crans comme dans le logiciel Pulsar. Plus bas, un peu plus d'autonomie." />
           </span>
           <Range
             value={step + 1}
@@ -117,7 +110,7 @@ function Lighting({ view, busy, apply }: { view: MouseView; busy: boolean; apply
       <section className="card">
         <h2>
           Couleur par palier DPI
-          <Hint text="Couleur montrée par la souris quand ce palier DPI est actif (au changement de palier)." />
+          <Hint text="Couleur prise par le témoin quand ce palier DPI est actif." />
         </h2>
         {view.dpi.stages.map((st, i) => (
           <div key={i} className="row" style={{ minHeight: 48 }}>
