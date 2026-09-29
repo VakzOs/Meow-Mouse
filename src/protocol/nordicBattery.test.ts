@@ -17,7 +17,9 @@ describe('batterie X2 V2 (méthode du pilote Pulsar)', () => {
     expect(smoothLevel(prev, 25, false, t0 + 30_000)).toBe(50) // < 1 min : inchangé
     expect(smoothLevel(prev, 25, false, t0 + 600_000)).toBe(42) // 10 min : -8 % au plus
     expect(smoothLevel(prev, 60, false, t0 + 600_000)).toBe(50) // ne remonte pas hors charge
-    expect(smoothLevel(prev, 60, true, t0 + 600_000)).toBe(60) // en charge : monte
+    expect(smoothLevel(prev, 60, true, t0 + 600_000)).toBe(50) // en charge : +10 de surtension, pas de montée
+    expect(smoothLevel(prev, 75, true, t0 + 600_000)).toBe(65) // en charge : monte (mesure - 10)
+    expect(smoothLevel({ level: 23, at: t0 }, 39, true, t0 + 5_000)).toBe(23) // branchement : pas de saut de 23 à 39
     expect(smoothLevel(prev, 25, false, t0 + 40 * 60_000)).toBe(25) // > 30 min : la mesure
     expect(smoothLevel(null, 37, false, t0)).toBe(37)
   })
