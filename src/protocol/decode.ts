@@ -116,6 +116,8 @@ export interface MouseConfig {
   nordicDpi: boolean
   /** Boutons au format « Nordic » (seulement si nordicDpi). */
   nordicButtons?: NordicBinding[]
+  /** LED au format « Nordic » : marche (0x52), effet (0x4C), luminosité, vitesse, couleur (0x54). */
+  nordicLed?: { on: Setting; effect: Setting; brightness: Setting; speed: Setting; color: string }
   maxDpiStage: Setting
   currentDpi: Setting
   lod: Setting
@@ -159,6 +161,9 @@ export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
     reportRate: decodeReportRate(flash[Addr.ReportRate]),
     nordicDpi: nordic,
     nordicButtons: nordic ? NORDIC_BUTTONS.map((b) => decodeNordicButton(flash, b.slot)) : undefined,
+    nordicLed: nordic
+      ? { on: readSetting(flash, 0x52), effect: readSetting(flash, 0x4c), brightness: readSetting(flash, 0x4e), speed: readSetting(flash, 0x50), color: rgb(flash, 0x54) }
+      : undefined,
     maxDpiStage: readSetting(flash, Addr.MaxDpiStage),
     currentDpi: readSetting(flash, Addr.CurrentDpi),
     lod: readSetting(flash, Addr.LOD),
