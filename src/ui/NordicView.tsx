@@ -223,20 +223,8 @@ function Macros({ buttons, macros, busy, apply }: { buttons: NordicBinding[]; ma
           onWrite={(d) => void apply(`Macro « ${d.name.trim()} »`, { macro: { slot, macro: { name: d.name.trim(), events: macroToNordic(d.events) }, repeat } })}
           extra={
             <div className="inline small">
-              <span className="muted">Répéter</span>
-              <Segmented
-                label="Répétition"
-                className="inline"
-                options={[
-                  { value: 'count', label: 'N fois' },
-                  { value: 'held', label: 'Tant que maintenu' },
-                  { value: 'toggle', label: "Jusqu'au prochain appui" },
-                ]}
-                value={mode}
-                disabled={busy}
-                onPick={(v) => setRepeat(v === 'held' ? NORDIC_MACRO_HELD : v === 'toggle' ? NORDIC_MACRO_TOGGLE : 1)}
-              />
-              {mode === 'count' && (
+              <span className="muted">Jouer</span>
+              {mode === 'count' ? (
                 <input
                   className="input num"
                   type="number"
@@ -248,7 +236,13 @@ function Macros({ buttons, macros, busy, apply }: { buttons: NordicBinding[]; ma
                   style={{ width: 72, height: 30 }}
                   onChange={(e) => setRepeat(Math.min(250, Math.max(1, e.target.valueAsNumber || 1)))}
                 />
+              ) : (
+                <button className="btn ghost" disabled={busy} onClick={() => setRepeat(1)}>
+                  {repeatText(repeat)} : repasser en « N fois »
+                </button>
               )}
+              <span className="muted">fois</span>
+              <Hint text="La X2 V2 ne gère que « N fois » (1 à 250). Les modes « tant que maintenu » et « jusqu'au prochain appui » du pilote web Pulsar ne sont pas pris en compte par son firmware : la séquence n'est jouée qu'une fois." />
               {cur.kind === 'macro' && repeat !== cur.repeat && <span className="muted">(à écrire : actuellement {repeatText(cur.repeat)})</span>}
             </div>
           }
