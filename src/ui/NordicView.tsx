@@ -3,19 +3,21 @@ import { desktop } from '../desktop'
 import type { BibimbapData, MouseView } from '../model'
 import { CODE_TO_HID, MOD_BITS, hidKeyName } from '../fusion/protocol'
 import {
+  NORDIC_BRIGHTNESS,
   NORDIC_BUTTONS,
   NORDIC_DEBOUNCE_MAX,
   NORDIC_DPI_MAX,
   NORDIC_DPI_MIN,
   NORDIC_DPI_STEP,
   NORDIC_FACTORY_BUTTONS,
+  NORDIC_LED_SPEED,
   NORDIC_MAX_STAGES,
   NORDIC_RATES,
   NordicMouse,
   type NordicBinding,
   type NordicPatch,
 } from '../protocol/nordic'
-import { CloseIcon, Hint, LockIcon, Range, Segmented, Select } from './common'
+import { CloseIcon, ColorInput, Hint, LockIcon, Range, Segmented, Select } from './common'
 
 type Apply = (label: string, patch: NordicPatch) => Promise<boolean>
 
@@ -31,13 +33,108 @@ export default function NordicView({ view, section, busy, maxRate, apply }: { vi
   if (section === 'perf') return <Performance view={view} busy={busy} maxRate={maxRate} apply={apply} />
   if (section === 'power') return <Power c={c} busy={busy} apply={apply} />
   if (section === 'btns' && c.nordicButtons) return <Buttons current={c.nordicButtons} busy={busy} apply={apply} />
+  if (section === 'led' && c.nordicLed) return <Lighting view={view} busy={busy} apply={apply} />
   return (
     <section className="card w-560">
       <h2>Pas encore sur la X2 V2</h2>
       <p className="muted small" style={{ padding: '0 20px 16px', margin: 0 }}>
-        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, le debounce et la veille de la X2 V2 (pages Performance, Boutons et Énergie).
+        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, l'éclairage, le debounce et la veille de la X2 V2.
       </p>
     </section>
+  )
+}
+
+// ── Éclairage ──────────────────────────────────────────────────────────────
+
+function Lighting({ view, busy, apply }: { view: MouseView; busy: boolean; apply: Apply }) {
+  const led = (view.raw as BibimbapData).config.nordicLed!
+  const on = led.on.valid && led.on.value === 1
+  const effect = !on ? 'off' : led.effect.value === 2 ? 'breathe' : 'steady'
+  // Cran de luminosité le plus proche de la valeur lue.
+  const step = NORDIC_BRIGHTNESS.reduce((best, v, i) => (Math.abs(v - led.brightness.value) < Math.abs(NORDIC_BRIGHTNESS[best] - led.brightness.value) ? i : best), 0)
+  return (
+    <div className="grid-2">
+      <section className="card">
+        <h2>
+          Effet
+          <Hint text="Témoin lumineux de la souris : éteint, couleur fixe ou respiration (la lumière monte et descend doucement)." />
+        </h2>
+        <div style={{ padding: '8px 20px 16px' }}>
+          <Segmented
+            label="Effet LED"
+            className="big"
+            options={[
+              { value: 'off', label: 'Éteinte' },
+              { value: 'steady', label: 'Fixe' },
+              { value: 'breathe', label: 'Respiration' },
+            ]}
+            value={effect}
+            disabled={busy}
+            onPick={(v) => void apply('Effet LED', v === 'off' ? { led: { on: false } } : { led: { breathing: v === 'breathe', on: true } })}
+          />
+        </div>
+        <div className="row">
+          <span>
+            Couleur
+            <Hint text="Couleur de la LED quand elle est allumée." />
+          </span>
+          <ColorInput value={led.color} disabled={busy} label="Couleur de la LED" onCommit={(col) => void apply('Couleur de la LED', { led: { color: col } })} />
+        </div>
+        <div className="row">
+          <span>
+            Luminosité
+            <Hint text="Intensité de la LED, en 10 crans comme dans Fusion. Plus bas, un peu plus d'autonomie." />
+          </span>
+          <Range
+            value={step + 1}
+            min={1}
+            max={NORDIC_BRIGHTNESS.length}
+            width={160}
+            format={(v) => `${v * 10} %`}
+            disabled={busy || !led.brightness.valid}
+            onCommit={(v) => void apply('Luminosité', { led: { brightness: NORDIC_BRIGHTNESS[v - 1] } })}
+          />
+        </div>
+        {effect === 'breathe' && (
+          <div className="row">
+            <span>
+              Vitesse de respiration
+              <Hint text="Rythme de l'effet respiration : plus haut, la lumière pulse plus vite." />
+            </span>
+            <Range
+              value={led.speed.valid ? led.speed.value : 3}
+              min={NORDIC_LED_SPEED.min}
+              max={NORDIC_LED_SPEED.max}
+              width={160}
+              format={(v) => `${v} / ${NORDIC_LED_SPEED.max}`}
+              disabled={busy}
+              onCommit={(v) => void apply('Vitesse de respiration', { led: { speed: v } })}
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>
+          Couleur par palier DPI
+          <Hint text="Couleur montrée par la souris quand ce palier DPI est actif (au changement de palier)." />
+        </h2>
+        {view.dpi.stages.map((st, i) => (
+          <div key={i} className="row" style={{ minHeight: 48 }}>
+            <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+              <span className="muted small">N° {i + 1}</span>
+              <span>{st.x}</span>
+            </span>
+            <ColorInput
+              value={st.color ?? '#000000'}
+              disabled={busy}
+              label={`Couleur du palier ${i + 1}`}
+              onCommit={(col) => void apply(`Couleur du palier ${i + 1}`, { stageColors: [{ stage: i, color: col }] })}
+            />
+          </div>
+        ))}
+      </section>
+    </div>
   )
 }
 

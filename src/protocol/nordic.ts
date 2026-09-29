@@ -17,7 +17,17 @@ export const NordicAddr = {
   AngleSnap: 0xaf,
   Ripple: 0xb1,
   Sleep: 0xb7,
+  StageColor: 0x2c,
+  LedEffect: 0x4c,
+  LedBrightness: 0x4e,
+  LedSpeed: 0x50,
+  LedOn: 0x52,
+  LedColor: 0x54,
 } as const
+
+/** Luminosité : les 10 crans de Fusion (capture X2 CrazyLight). */
+export const NORDIC_BRIGHTNESS = [0x10, 0x1e, 0x3c, 0x5a, 0x80, 0x96, 0xb4, 0xd2, 0xe6, 0xff]
+export const NORDIC_LED_SPEED = { min: 1, max: 5 }
 
 export const NORDIC_MAX_STAGES = 4
 export const NORDIC_DPI_MIN = 50
@@ -33,6 +43,10 @@ const WRITABLE = new Set<number>([
   ...[NordicAddr.ReportRate, NordicAddr.StageCount, NordicAddr.ActiveStage, NordicAddr.Lod].flatMap((a) => [a, a + 1]),
   ...Array.from({ length: NORDIC_MAX_STAGES * 4 }, (_, i) => NordicAddr.Dpi + i),
   ...[NordicAddr.Debounce, NordicAddr.MotionSync, NordicAddr.SleepAlt, NordicAddr.AngleSnap, NordicAddr.Ripple, NordicAddr.Sleep].flatMap((a) => [a, a + 1]),
+  // Éclairage : couleurs des 4 paliers, effet, luminosité, vitesse, marche, couleur.
+  ...Array.from({ length: NORDIC_MAX_STAGES * 4 }, (_, i) => NordicAddr.StageColor + i),
+  ...[NordicAddr.LedEffect, NordicAddr.LedBrightness, NordicAddr.LedSpeed, NordicAddr.LedOn].flatMap((a) => [a, a + 1]),
+  ...[0, 1, 2, 3].map((i) => NordicAddr.LedColor + i),
 ])
 
 export function isNordicWritable(addr: number, len: number): boolean {
@@ -70,6 +84,18 @@ export interface NordicPatch {
   sleepSec?: number
   /** Boutons à réaffecter. */
   buttons?: { slot: number; binding: NordicBinding }[]
+  /** Couleur (#rrggbb) d'un palier DPI, 0 = premier. */
+  stageColors?: { stage: number; color: string }[]
+  led?: { on?: boolean; breathing?: boolean; brightness?: number; speed?: number; color?: string }
+}
+
+/** Couleur #rrggbb → [R, G, B, checksum]. */
+export function encodeNordicColor(hex: string): number[] {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) throw new Error(`Couleur invalide : ${hex}`)
+  const block = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16), 0]
+  block[3] = blockChecksum(block)
+  return block
 }
 
 export interface FlashWrite {
@@ -123,6 +149,24 @@ export function nordicWrites(p: NordicPatch, cur: { maxRate: number; count: numb
     if (!Number.isInteger(p.sleepSec) || p.sleepSec < 10 || p.sleepSec > 2550 || p.sleepSec % 10) throw new Error('Veille : de 10 s à 42 min 30, par pas de 10 s.')
     put(NordicAddr.SleepAlt, p.sleepSec / 10)
     put(NordicAddr.Sleep, p.sleepSec / 10)
+  }
+  for (const c of p.stageColors ?? []) {
+    if (!Number.isInteger(c.stage) || c.stage < 0 || c.stage >= NORDIC_MAX_STAGES) throw new Error(`Palier ${c.stage + 1} inconnu.`)
+    out.push({ addr: NordicAddr.StageColor + 4 * c.stage, bytes: encodeNordicColor(c.color) })
+  }
+  if (p.led) {
+    const l = p.led
+    if (l.brightness !== undefined) {
+      if (!NORDIC_BRIGHTNESS.includes(l.brightness)) throw new Error('Luminosité : un des 10 crans.')
+      put(NordicAddr.LedBrightness, l.brightness)
+    }
+    if (l.speed !== undefined) {
+      if (!Number.isInteger(l.speed) || l.speed < NORDIC_LED_SPEED.min || l.speed > NORDIC_LED_SPEED.max) throw new Error('Vitesse de respiration : de 1 à 5.')
+      put(NordicAddr.LedSpeed, l.speed)
+    }
+    if (l.color !== undefined) out.push({ addr: NordicAddr.LedColor, bytes: encodeNordicColor(l.color) })
+    if (l.breathing !== undefined) put(NordicAddr.LedEffect, l.breathing ? 0x02 : 0x01)
+    bool(NordicAddr.LedOn, l.on)
   }
   for (const b of p.buttons ?? []) out.push(...nordicButtonWrites(b.slot, b.binding))
   return out

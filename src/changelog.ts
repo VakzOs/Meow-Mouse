@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.32.0',
+    items: [
+      'Pulsar X2 V2 : éclairage réglable. LED éteinte, fixe ou en respiration, couleur, luminosité (10 crans), vitesse de respiration et couleur de chaque palier DPI.',
+    ],
+  },
+  {
     version: '0.31.0',
     items: [
       'Pulsar X2 V2 : boutons réglables. Clics, changement de DPI, raccourci clavier ou désactivé, pour les deux boutons latéraux, le droit, la molette et le bouton DPI. Le bouton gauche est verrouillé par sécurité ; bouton « Rétablir les boutons d’usine ».',
