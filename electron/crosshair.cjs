@@ -18,6 +18,16 @@ function cleanCrossLoose(v) {
     if (typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 20)) out[k] = x
   }
   if (typeof v.image === 'string' && IMAGE_RE.test(v.image)) out.image = v.image
+  // Réglage mémorisé de chaque image (point de visée, taille) : nombres seulement.
+  if (v.imagePrefs && typeof v.imagePrefs === 'object') {
+    const prefs = {}
+    for (const [file, p] of Object.entries(v.imagePrefs).slice(0, 200)) {
+      if (!IMAGE_RE.test(file) || !p || typeof p !== 'object') continue
+      const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
+      prefs[file] = { ax: n(p.ax), ay: n(p.ay), scale: n(p.scale) }
+    }
+    out.imagePrefs = prefs
+  }
   out.enabled = !!out.enabled
   out.onlyGames = out.onlyGames !== false
   return out

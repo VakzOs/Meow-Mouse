@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.29.3',
+    items: [
+      'CROSS/VAK : le viseur reste au centre du cadre et c’est l’image qu’on déplace dessous (glisser, clic, flèches), comme à l’écran.',
+      'CROSS/VAK : chaque image garde son propre point de visée et sa taille ; on les retrouve en la choisissant de nouveau.',
+    ],
+  },
+  {
     version: '0.29.2',
     items: [
       'CROSS/VAK : baguette moins agressive. Elle ne traverse plus les zones déjà effacées (les contours noirs restent) ; tolérance à 6 % par défaut.',

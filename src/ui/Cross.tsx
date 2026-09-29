@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CROSS_DEFAULT, cleanCross, crossImageUrl, crosshairSvg, imageLayout, type CrossConfig, type CrossStyle } from '../crosshair'
+import { CROSS_DEFAULT, cleanCross, crossImageUrl, crosshairSvg, imageLayout, patchImage, renameImagePrefs, selectImage, type CrossConfig, type CrossStyle } from '../crosshair'
 import { desktop, type AutoConfig, type CrossImage } from '../desktop'
 import AimPicker from './AimPicker'
 import { ColorInput, CrossName, Hint, Range, Segmented } from './common'
@@ -55,7 +55,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
   const added = (img: CrossImage | null) => {
     if (!img) return
     void reload()
-    set({ image: img.file, imageAx: 500, imageAy: 500, imageScale: 100 })
+    set(selectImage({ ...c, imagePrefs: renameImagePrefs(c, img.file, null) }, img.file)) // nouvelle image : centre, 100 %
     setMsg({
       text: `« ${img.name} » ajoutée. Clique sur l'image pour choisir le point qui tombe au centre de l'écran.`,
     })
@@ -71,7 +71,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
   }
   const remove = (img: CrossImage) =>
     run(api?.remove(img.file), () => {
-      if (c.image === img.file) set({ image: '' })
+      set({ ...(c.image === img.file ? { image: '' } : {}), imagePrefs: renameImagePrefs(c, img.file, null) })
       void reload()
     })
 
@@ -119,7 +119,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
       </div>
       {msg && <p className={`small cross-msg ${msg.error ? 'error' : 'muted'}`}>{msg.text}</p>}
       <div className="cross-gallery" role="listbox" aria-label="Images">
-        <button role="option" aria-selected={!c.image} className={`cross-tile none ${!c.image ? 'on' : ''}`} disabled={off} onClick={() => set({ image: '' })}>
+        <button role="option" aria-selected={!c.image} className={`cross-tile none ${!c.image ? 'on' : ''}`} disabled={off} onClick={() => set(selectImage(c, ''))}>
           <span>Aucune</span>
         </button>
         {images.map((img) => (
@@ -129,7 +129,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
               aria-selected={c.image === img.file}
               title={img.name}
               disabled={off}
-              onClick={() => set({ image: img.file, imageAx: 500, imageAy: 500 })}
+              onClick={() => set(selectImage(c, img.file))}
             >
               <img src={crossImageUrl(img.file)} alt="" />
               <span>{img.name}</span>
@@ -153,7 +153,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
             </span>
           </div>
           <AimPicker src={crossImageUrl(c.image)} ax={c.imageAx} ay={c.imageAy} disabled={off}
-            onPick={(x, y) => set({ imageAx: x, imageAy: y })}
+            onPick={(x, y) => set(patchImage(c, { imageAx: x, imageAy: y }))}
             onSave={async (png) => {
               const r = await api?.replace(c.image, png)
               if (!r?.ok) {
@@ -161,7 +161,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
                 return false
               }
               await reload()
-              set({ image: r.value.file })
+              set({ image: r.value.file, imagePrefs: renameImagePrefs(c, c.image, r.value.file) })
               setMsg({ text: 'Image retouchée enregistrée.' })
               return true
             }}
@@ -169,7 +169,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
           <div className="row">
             <span>Taille de l'image</span>
             <div className="inline">
-              <Range value={c.imageScale} min={5} max={400} width={220} disabled={off} format={(v) => `${v} %`} onCommit={(v) => set({ imageScale: v })} />
+              <Range value={c.imageScale} min={5} max={400} width={220} disabled={off} format={(v) => `${v} %`} onCommit={(v) => set(patchImage(c, { imageScale: v }))} />
             </div>
           </div>
         </>
