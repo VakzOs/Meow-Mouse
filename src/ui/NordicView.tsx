@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react'
 import { desktop } from '../desktop'
 import type { BibimbapData, MouseView } from '../model'
-import { NORDIC_DEBOUNCE_MAX, NORDIC_DPI_MAX, NORDIC_DPI_MIN, NORDIC_DPI_STEP, NORDIC_MAX_STAGES, NORDIC_RATES, type NordicPatch } from '../protocol/nordic'
-import { CloseIcon, Hint, Range, Segmented, Select } from './common'
+import { CODE_TO_HID, MOD_BITS, hidKeyName } from '../fusion/protocol'
+import {
+  NORDIC_BUTTONS,
+  NORDIC_DEBOUNCE_MAX,
+  NORDIC_DPI_MAX,
+  NORDIC_DPI_MIN,
+  NORDIC_DPI_STEP,
+  NORDIC_FACTORY_BUTTONS,
+  NORDIC_MAX_STAGES,
+  NORDIC_RATES,
+  NordicMouse,
+  type NordicBinding,
+  type NordicPatch,
+} from '../protocol/nordic'
+import { CloseIcon, Hint, LockIcon, Range, Segmented, Select } from './common'
 
 type Apply = (label: string, patch: NordicPatch) => Promise<boolean>
 
@@ -17,13 +30,171 @@ export default function NordicView({ view, section, busy, maxRate, apply }: { vi
   const c = (view.raw as BibimbapData).config
   if (section === 'perf') return <Performance view={view} busy={busy} maxRate={maxRate} apply={apply} />
   if (section === 'power') return <Power c={c} busy={busy} apply={apply} />
+  if (section === 'btns' && c.nordicButtons) return <Buttons current={c.nordicButtons} busy={busy} apply={apply} />
   return (
     <section className="card w-560">
       <h2>Pas encore sur la X2 V2</h2>
       <p className="muted small" style={{ padding: '0 20px 16px', margin: 0 }}>
-        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, le debounce et la veille de la X2 V2 (pages Performance et Énergie).
+        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, le debounce et la veille de la X2 V2 (pages Performance, Boutons et Énergie).
       </p>
     </section>
+  )
+}
+
+// ── Boutons ────────────────────────────────────────────────────────────────
+
+const CHOICES: { value: string; label: string; binding: NordicBinding }[] = [
+  { value: 'm1', label: 'Clic gauche', binding: { kind: 'mouse', mask: NordicMouse.left } },
+  { value: 'm2', label: 'Clic droit', binding: { kind: 'mouse', mask: NordicMouse.right } },
+  { value: 'm4', label: 'Clic molette', binding: { kind: 'mouse', mask: NordicMouse.middle } },
+  { value: 'm8', label: 'Précédent', binding: { kind: 'mouse', mask: NordicMouse.back } },
+  { value: 'm16', label: 'Suivant', binding: { kind: 'mouse', mask: NordicMouse.forward } },
+  { value: 'dpi', label: 'Changement de DPI', binding: { kind: 'dpi' } },
+  { value: 'off', label: 'Désactivé', binding: { kind: 'off' } },
+]
+
+const valueOf = (b: NordicBinding) =>
+  b.kind === 'mouse' ? `m${b.mask}` : b.kind === 'key' ? `k${b.mods}:${b.key}` : b.kind === 'raw' ? `r${b.mode}:${b.a1}:${b.a2}` : b.kind
+
+const MOD_NAMES: [number, string][] = [
+  [0x01, 'Ctrl'], [0x02, 'Maj'], [0x04, 'Alt'], [0x08, 'Win'],
+  [0x10, 'Ctrl droit'], [0x20, 'Maj droite'], [0x40, 'AltGr'], [0x80, 'Win droit'],
+]
+
+export function describeNordic(b: NordicBinding): string {
+  switch (b.kind) {
+    case 'key':
+      return [...MOD_NAMES.filter(([bit]) => b.mods & bit).map(([, n]) => n), hidKeyName(b.key)].join(' + ')
+    case 'raw':
+      return `Action inconnue (${b.mode}:${b.a1}:${b.a2})`
+    default:
+      return CHOICES.find((c) => c.value === valueOf(b))?.label ?? valueOf(b)
+  }
+}
+
+const same = (a: NordicBinding, b: NordicBinding) => valueOf(a) === valueOf(b)
+
+function Buttons({ current, busy, apply }: { current: NordicBinding[]; busy: boolean; apply: Apply }) {
+  const [unlocked, setUnlocked] = useState(false)
+  const factory = current.every((b, i) => same(b, NORDIC_FACTORY_BUTTONS[i]))
+  const set = (slot: number, label: string, binding: NordicBinding) => void apply(label, { buttons: [{ slot, binding }] })
+  const toggleUnlock = () => {
+    if (!unlocked && !window.confirm("Déverrouiller le bouton gauche ?\n\nSi tu lui retires le clic gauche par erreur, tu ne pourras plus cliquer avec la souris (le clavier et le pavé tactile restent utilisables pour revenir ici).")) return
+    setUnlocked(!unlocked)
+  }
+  const reset = () =>
+    void apply("Boutons d'usine", {
+      buttons: NORDIC_FACTORY_BUTTONS.map((binding, slot) => ({ slot, binding })).filter((b) => !same(b.binding, current[b.slot])),
+    })
+
+  return (
+    <section className="card w-760">
+      {NORDIC_BUTTONS.map((b) => {
+        const cur = current[b.slot]
+        if (b.slot === 0 && !unlocked)
+          return (
+            <div key={b.slot} className="btn-row">
+              <span>{b.label}</span>
+              <span className="locked">
+                <LockIcon />
+                {describeNordic(cur)}, verrouillé par sécurité
+              </span>
+              <span className="code">{valueOf(cur)}</span>
+            </div>
+          )
+        return <ButtonRow key={b.slot} label={b.label} current={cur} disabled={busy} onApply={(bd) => set(b.slot, b.label, bd)} />
+      })}
+      <div className="card-foot">
+        <label className="small inline" style={{ gap: 8 }}>
+          <input className="sw" type="checkbox" checked={unlocked} disabled={busy} onChange={toggleUnlock} />
+          Déverrouiller le bouton gauche
+        </label>
+        <button className="btn" disabled={busy || factory} onClick={reset}>
+          Rétablir les boutons d'usine
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function ButtonRow({ label, current, disabled, onApply }: { label: string; current: NordicBinding; disabled: boolean; onApply: (b: NordicBinding) => void }) {
+  const [capturing, setCapturing] = useState(false)
+  const [captured, setCaptured] = useState<NordicBinding | null>(null)
+  const special = current.kind === 'key' || current.kind === 'raw'
+
+  const onKey = (e: React.KeyboardEvent) => {
+    e.preventDefault()
+    const key = CODE_TO_HID[e.code]
+    if (key === undefined) return
+    const altGr = e.getModifierState('AltGraph')
+    const mods =
+      (altGr ? MOD_BITS.altGr : (e.ctrlKey ? MOD_BITS.ctrl : 0) | (e.altKey ? MOD_BITS.alt : 0)) | (e.shiftKey ? MOD_BITS.shift : 0) | (e.metaKey ? MOD_BITS.meta : 0)
+    setCaptured({ kind: 'key', mods, key })
+  }
+
+  return (
+    <div className="btn-row">
+      <label>{label}</label>
+      <div className="edit">
+        <Select
+          value={capturing ? 'kbd' : valueOf(current)}
+          disabled={disabled}
+          minWidth={240}
+          label={label}
+          onChange={(v) => {
+            if (v === 'kbd') {
+              setCapturing(true)
+              setCaptured(null)
+              return
+            }
+            setCapturing(false)
+            const c = CHOICES.find((x) => x.value === v)
+            if (c) onApply(c.binding)
+          }}
+        >
+          {special && <option value={valueOf(current)}>{describeNordic(current)}</option>}
+          <optgroup label="Souris">
+            {CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Clavier">
+            <option value="kbd">Raccourci clavier…</option>
+          </optgroup>
+        </Select>
+        {capturing && (
+          <>
+            <input
+              className="input"
+              autoFocus
+              readOnly
+              style={{ width: 200, borderColor: 'var(--accent)' }}
+              placeholder="Appuie sur la combinaison…"
+              value={captured ? describeNordic(captured) : ''}
+              onKeyDown={onKey}
+            />
+            <button
+              className="btn"
+              disabled={disabled || !captured}
+              onClick={() => {
+                if (captured) {
+                  onApply(captured)
+                  setCapturing(false)
+                }
+              }}
+            >
+              Appliquer
+            </button>
+            <button className="btn ghost" onClick={() => setCapturing(false)}>
+              Annuler
+            </button>
+          </>
+        )}
+      </div>
+      <span className="code">{valueOf(current)}</span>
+    </div>
   )
 }
 

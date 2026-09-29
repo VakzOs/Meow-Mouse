@@ -68,6 +68,8 @@ export interface NordicPatch {
   ripple?: boolean
   /** Veille en secondes (pas de 10 s). */
   sleepSec?: number
+  /** Boutons à réaffecter. */
+  buttons?: { slot: number; binding: NordicBinding }[]
 }
 
 export interface FlashWrite {
@@ -122,5 +124,127 @@ export function nordicWrites(p: NordicPatch, cur: { maxRate: number; count: numb
     put(NordicAddr.SleepAlt, p.sleepSec / 10)
     put(NordicAddr.Sleep, p.sleepSec / 10)
   }
+  for (const b of p.buttons ?? []) out.push(...nordicButtonWrites(b.slot, b.binding))
   return out
+}
+
+// ── Boutons ────────────────────────────────────────────────────────────────
+// Emplacement de 4 octets à 0x60 + 4 × n : [mode, arg1, arg2, checksum].
+// Mode 01 = clic (masque : 01 gauche, 02 droit, 04 molette, 08 précédent,
+// 10 suivant), 02 = DPI (02 01 = bouton DPI d'usine), 00 = désactivé,
+// 05 = raccourci clavier : arg1/arg2 = adresse d'un enregistrement de 32 octets
+// à 0x100 + 32 × n (événements appui puis relâchement, format Bibimbap).
+
+export const NORDIC_BUTTON_BASE = 0x60
+export const NORDIC_SHORTCUT_BASE = 0x100
+export const NORDIC_SHORTCUT_SIZE = 32
+
+/** Boutons de la X2 V2, dans l'ordre des emplacements. */
+export const NORDIC_BUTTONS = [
+  { slot: 0, label: 'Bouton gauche' },
+  { slot: 1, label: 'Bouton droit' },
+  { slot: 2, label: 'Clic molette' },
+  { slot: 3, label: 'Latéral arrière' },
+  { slot: 4, label: 'Latéral avant' },
+  { slot: 5, label: 'Bouton DPI (dessous)' },
+] as const
+
+export const NordicMouse = { left: 0x01, right: 0x02, middle: 0x04, back: 0x08, forward: 0x10 } as const
+
+export type NordicBinding =
+  | { kind: 'mouse'; mask: number }
+  | { kind: 'dpi' }
+  | { kind: 'off' }
+  | { kind: 'key'; mods: number; key: number }
+  | { kind: 'raw'; mode: number; a1: number; a2: number }
+
+/** Réglage d'usine de la X2 V2 (relevé sur celle d'Eric). */
+export const NORDIC_FACTORY_BUTTONS: NordicBinding[] = [
+  { kind: 'mouse', mask: NordicMouse.left },
+  { kind: 'mouse', mask: NordicMouse.right },
+  { kind: 'mouse', mask: NordicMouse.middle },
+  { kind: 'mouse', mask: NordicMouse.back },
+  { kind: 'mouse', mask: NordicMouse.forward },
+  { kind: 'dpi' },
+]
+
+const buttonAddr = (slot: number) => NORDIC_BUTTON_BASE + 4 * slot
+const shortcutAddr = (slot: number) => NORDIC_SHORTCUT_BASE + NORDIC_SHORTCUT_SIZE * slot
+
+for (let slot = 0; slot < NORDIC_BUTTONS.length; slot++) {
+  for (let i = 0; i < 4; i++) WRITABLE.add(buttonAddr(slot) + i)
+  for (let i = 0; i < NORDIC_SHORTCUT_SIZE; i++) WRITABLE.add(shortcutAddr(slot) + i)
+}
+
+/** Enregistrement d'un raccourci : [2 × n, appuis…, relâchements (ordre inverse)…, checksum]. */
+export function buildShortcut(mods: number, key: number): number[] {
+  const events: [number, number][] = []
+  for (let bit = 1; bit <= 0x80; bit <<= 1) if (mods & bit) events.push([0x00, bit])
+  if (key) events.push([0x01, key])
+  if (!events.length) throw new Error('Raccourci vide : il faut une touche.')
+  const out = [2 * events.length]
+  for (const [t, v] of events) out.push(0x80 | t, v & 0xff, v >> 8)
+  for (const [t, v] of [...events].reverse()) out.push(0x40 | t, v & 0xff, v >> 8)
+  out.push(0)
+  out[out.length - 1] = blockChecksum(out)
+  return out
+}
+
+export function parseShortcut(blob: ArrayLike<number>): { mods: number; key: number } | null {
+  const n = blob[0] / 2
+  if (!Number.isInteger(n) || n < 1 || 1 + 6 * n + 1 > blob.length) return null
+  const rec = Array.from(blob).slice(0, 2 + 6 * n)
+  if (blockChecksum(rec) !== rec[rec.length - 1]) return null
+  let mods = 0
+  let key = 0
+  for (let i = 0; i < n; i++) {
+    const flags = rec[1 + 3 * i]
+    const val = rec[2 + 3 * i] | (rec[3 + 3 * i] << 8)
+    if (!(flags & 0x80)) return null
+    if ((flags & 0x0f) === 0x00) mods |= val
+    else if ((flags & 0x0f) === 0x01) key = val
+  }
+  return key ? { mods, key } : null
+}
+
+/** Lecture d'un bouton ; `flash` doit contenir 0x60.. et, pour un raccourci, 0x100.. */
+export function decodeNordicButton(flash: ArrayLike<number>, slot: number): NordicBinding {
+  const a = buttonAddr(slot)
+  const [mode, a1, a2] = [flash[a], flash[a + 1], flash[a + 2]]
+  if (mode === 0x01 && Object.values(NordicMouse).includes(a1 as never) && a2 === 0) return { kind: 'mouse', mask: a1 }
+  if (mode === 0x02 && a1 === 0x01) return { kind: 'dpi' }
+  if (mode === 0x00 && a1 === 0 && a2 === 0) return { kind: 'off' }
+  if (mode === 0x05 && ((a1 << 8) | a2) === shortcutAddr(slot)) {
+    const s = parseShortcut(Array.from({ length: NORDIC_SHORTCUT_SIZE }, (_, i) => flash[shortcutAddr(slot) + i]))
+    if (s) return { kind: 'key', ...s }
+  }
+  return { kind: 'raw', mode, a1, a2 }
+}
+
+/** Écritures d'un bouton : l'enregistrement du raccourci d'abord, l'emplacement ensuite. */
+export function nordicButtonWrites(slot: number, b: NordicBinding): FlashWrite[] {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= NORDIC_BUTTONS.length) throw new Error(`Bouton ${slot} inconnu.`)
+  const slotWrite = (mode: number, a1: number, a2: number): FlashWrite => {
+    const bytes = [mode, a1, a2, 0]
+    bytes[3] = blockChecksum(bytes)
+    return { addr: buttonAddr(slot), bytes }
+  }
+  switch (b.kind) {
+    case 'mouse':
+      if (!Object.values(NordicMouse).includes(b.mask as never)) throw new Error('Clic inconnu.')
+      return [slotWrite(0x01, b.mask, 0)]
+    case 'dpi':
+      return [slotWrite(0x02, 0x01, 0)]
+    case 'off':
+      return [slotWrite(0x00, 0, 0)]
+    case 'key': {
+      if (!Number.isInteger(b.key) || b.key < 1 || b.key > 0xff) throw new Error('Touche inconnue.')
+      const blob = buildShortcut(b.mods & 0xff, b.key)
+      const padded = [...blob, ...new Array(NORDIC_SHORTCUT_SIZE - blob.length).fill(0)]
+      const at = shortcutAddr(slot)
+      return [{ addr: at, bytes: padded }, slotWrite(0x05, at >> 8, at & 0xff)]
+    }
+    default:
+      throw new Error('Action non modifiable ici.')
+  }
 }

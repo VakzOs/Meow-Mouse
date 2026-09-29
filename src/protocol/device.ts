@@ -222,10 +222,12 @@ export class PulsarMouse {
     }
   }
 
-  /** Lit les zones utilisées par la F01 : réglages (0..255) et DPI du capteur 3955. */
+  /** Lit les réglages (0..255), les raccourcis des boutons (0x100..0x1BF) et les DPI du capteur 3955. */
   async readConfigImage(): Promise<Uint8Array> {
     const flash = new Uint8Array(FLASH_SIZE).fill(0xff)
     await this.readFlash(0, 256, flash)
+    // Raccourcis clavier des boutons (souris « Nordic » : 0x100 + 32 × bouton).
+    await this.readFlash(0x100, 0x1c0, flash)
     await this.readFlash(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 48, flash)
     return flash
   }
