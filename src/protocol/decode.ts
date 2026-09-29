@@ -1,6 +1,6 @@
 import { Addr, KeyType, MouseButton } from './constants'
 import { blockChecksum } from './frame'
-import { NORDIC_BUTTONS, decodeNordicButton, type NordicBinding } from './nordic'
+import { NORDIC_BUTTONS, decodeNordicButton, decodeNordicMacro, type NordicBinding, type NordicMacro } from './nordic'
 
 // Décodage de l'image mémoire de configuration. Les réglages simples sont
 // stockés en paires [valeur, 0x55 - valeur] : une paire invalide signifie
@@ -116,6 +116,8 @@ export interface MouseConfig {
   nordicDpi: boolean
   /** Boutons au format « Nordic » (seulement si nordicDpi). */
   nordicButtons?: NordicBinding[]
+  /** Macro de chaque bouton qui en joue une (lue avec readNordicMacros), sinon null. */
+  nordicMacros?: (NordicMacro | null)[]
   /** Témoin DPI au format « Nordic » : marche (0x52), effet (0x4C), luminosité (0x4E), vitesse (0x50). */
   nordicLed?: { on: Setting; effect: Setting; brightness: Setting; speed: Setting }
   maxDpiStage: Setting
@@ -161,6 +163,7 @@ export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
     reportRate: decodeReportRate(flash[Addr.ReportRate]),
     nordicDpi: nordic,
     nordicButtons: nordic ? NORDIC_BUTTONS.map((b) => decodeNordicButton(flash, b.slot)) : undefined,
+    nordicMacros: nordic ? NORDIC_BUTTONS.map((b) => (decodeNordicButton(flash, b.slot).kind === 'macro' ? decodeNordicMacro(flash, b.slot) : null)) : undefined,
     nordicLed: nordic
       ? { on: readSetting(flash, 0x52), effect: readSetting(flash, 0x4c), brightness: readSetting(flash, 0x4e), speed: readSetting(flash, 0x50) }
       : undefined,

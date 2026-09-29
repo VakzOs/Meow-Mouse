@@ -9,7 +9,7 @@ import {
   VENDOR_IDS,
 } from './constants'
 import { buildFrame, isValidFrame, toHex, type FrameFields } from './frame'
-import { isNordicWritable } from './nordic'
+import { NORDIC_BUTTONS, NORDIC_BUTTON_BASE, isNordicWritable, nordicMacroHeader, nordicMacroRanges } from './nordic'
 
 /** Sous-ensemble de HIDDevice utilisé ici (permet de le simuler en test). */
 export interface HidLike {
@@ -219,6 +219,17 @@ export class PulsarMouse {
       const chunk = Array.from(bytes).slice(i, i + MAX_PAYLOAD)
       const r = await this.request({ cmd: Cmd.WriteFlashData, addr: addr + i, data: chunk }, 4)
       if (r[1] !== 0) throw new ProtocolError(`Écriture refusée par la souris à l'adresse 0x${(addr + i).toString(16)}`)
+    }
+  }
+
+  /** Souris « Nordic » : lit les macros des boutons qui en jouent une (mode 06). */
+  async readNordicMacros(flash: Uint8Array): Promise<void> {
+    for (const b of NORDIC_BUTTONS) {
+      if (flash[NORDIC_BUTTON_BASE + 4 * b.slot] !== 0x06) continue
+      const [h0, h1] = nordicMacroHeader(b.slot)
+      await this.readFlash(h0, h1, flash)
+      const r = nordicMacroRanges(flash, b.slot)
+      if (r) await this.readFlash(r[0], r[1], flash)
     }
   }
 

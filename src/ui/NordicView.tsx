@@ -13,10 +13,19 @@ import {
   NORDIC_LED_SPEED,
   NORDIC_MAX_STAGES,
   NORDIC_RATES,
+  NORDIC_MACRO_HELD,
+  NORDIC_MACRO_MAX_EVENTS,
+  NORDIC_MACRO_NAME_MAX,
+  NORDIC_MACRO_TOGGLE,
   NordicMouse,
+  encodeNordicMacro,
+  macroToNordic,
+  nordicToMacro,
   type NordicBinding,
+  type NordicMacro,
   type NordicPatch,
 } from '../protocol/nordic'
+import { Editor, type Draft } from './Macros'
 import { CloseIcon, ColorInput, Hint, LockIcon, Range, Segmented, Select } from './common'
 
 type Apply = (label: string, patch: NordicPatch) => Promise<boolean>
@@ -34,11 +43,12 @@ export default function NordicView({ view, section, busy, maxRate, apply }: { vi
   if (section === 'power') return <Power c={c} busy={busy} apply={apply} />
   if (section === 'btns' && c.nordicButtons) return <Buttons current={c.nordicButtons} busy={busy} apply={apply} />
   if (section === 'led' && c.nordicLed) return <Lighting view={view} busy={busy} apply={apply} />
+  if (section === 'macros' && c.nordicButtons && c.nordicMacros) return <Macros buttons={c.nordicButtons} macros={c.nordicMacros} busy={busy} apply={apply} />
   return (
     <section className="card w-560">
       <h2>Pas encore sur la X2 V2</h2>
       <p className="muted small" style={{ padding: '0 20px 16px', margin: 0 }}>
-        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, l'éclairage, le debounce et la veille de la X2 V2.
+        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, le témoin DPI, les macros, le debounce et la veille de la X2 V2.
       </p>
     </section>
   )
@@ -131,6 +141,123 @@ function Lighting({ view, busy, apply }: { view: MouseView; busy: boolean; apply
   )
 }
 
+// ── Macros ─────────────────────────────────────────────────────────────────
+// Une macro par bouton : elle est écrite dans l'emplacement du bouton, qui la
+// joue ensuite. Le bouton gauche n'en reçoit pas (verrouillé).
+
+const repeatText = (r: number) => (r === NORDIC_MACRO_HELD ? 'tant que maintenu' : r === NORDIC_MACRO_TOGGLE ? "jusqu'au prochain appui" : r === 1 ? 'une fois' : `${r} fois`)
+
+function Macros({ buttons, macros, busy, apply }: { buttons: NordicBinding[]; macros: (NordicMacro | null)[]; busy: boolean; apply: Apply }) {
+  const slots = NORDIC_BUTTONS.filter((b) => b.slot > 0)
+  const [slot, setSlot] = useState(() => slots.find((b) => buttons[b.slot].kind === 'macro')?.slot ?? 3)
+  const b = NORDIC_BUTTONS[slot]
+  const cur = buttons[slot]
+  const saved = cur.kind === 'macro' ? macros[slot] : null
+  const editable = saved ? nordicToMacro(saved.events) : null
+  const fresh = (): Draft => ({ id: slot, name: saved?.name ?? `Macro ${b.label}`, events: editable ?? [], saved: !!saved })
+  const [draft, setDraft] = useState<Draft>(fresh)
+  const [repeat, setRepeat] = useState(cur.kind === 'macro' ? cur.repeat : 1)
+  useEffect(() => {
+    setDraft(fresh())
+    setRepeat(cur.kind === 'macro' ? cur.repeat : 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot, JSON.stringify(saved), cur.kind === 'macro' ? cur.repeat : -1]) // pas à chaque relecture : seulement si la macro change
+
+  const mode = repeat === NORDIC_MACRO_HELD ? 'held' : repeat === NORDIC_MACRO_TOGGLE ? 'toggle' : 'count'
+  const measure = (events: Draft['events']) => {
+    const ev = macroToNordic(events)
+    const text = `${ev.length} / ${NORDIC_MACRO_MAX_EVENTS} événements`
+    try {
+      encodeNordicMacro({ name: draft.name || 'x', events: ev })
+      const held = new Set<number>()
+      for (const e of events) if (e.kind === 'down') held.add(e.key)
+      else if (e.kind === 'up') held.delete(e.key)
+      return { text, error: held.size ? 'Une ou plusieurs touches ne sont jamais relâchées' : null }
+    } catch (e) {
+      return { text, error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+
+  return (
+    <div className="macro-grid">
+      <section className="card">
+        <div className="card-head">
+          <h2>
+            Macros par bouton
+            <Hint text="Sur la X2 V2, chaque bouton garde sa propre macro dans la souris : elle marche sans l'appli, sur n'importe quel PC." />
+          </h2>
+        </div>
+        {slots.map((x) => (
+          <button key={x.slot} className="macro-item" aria-current={slot === x.slot} onClick={() => setSlot(x.slot)}>
+            {x.label}
+            <span className="size">{buttons[x.slot].kind === 'macro' ? macros[x.slot]?.name ?? 'macro illisible' : '—'}</span>
+          </button>
+        ))}
+      </section>
+
+      {saved && !editable ? (
+        <section className="card card-pad">
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            La macro « {saved.name} » de ce bouton contient des clics ou des mouvements de souris : l'éditeur ne gère que le clavier. Elle reste intacte tant que tu ne la remplaces pas.
+          </p>
+          <button className="btn" style={{ marginTop: 12 }} disabled={busy} onClick={() => setDraft({ id: slot, name: saved.name, events: [], saved: false })}>
+            La remplacer par une macro clavier
+          </button>
+        </section>
+      ) : (
+        <Editor
+          key={slot}
+          draft={draft}
+          disabled={busy}
+          title={`Macro du bouton : ${b.label}`}
+          measure={measure}
+          maxNameChars={NORDIC_MACRO_NAME_MAX}
+          recordModifiers
+          writeLabel={saved ? 'Écrire sur le bouton' : 'Écrire et affecter au bouton'}
+          deleteLabel="Retirer (bouton d'usine)"
+          onChange={setDraft}
+          onDelete={() => {
+            if (!window.confirm(`Retirer la macro du bouton « ${b.label} » ? Il reprend son action d'usine.`)) return
+            void apply(`${b.label} : bouton d'usine`, { buttons: [{ slot, binding: NORDIC_FACTORY_BUTTONS[slot] }] })
+          }}
+          onWrite={(d) => void apply(`Macro « ${d.name.trim()} »`, { macro: { slot, macro: { name: d.name.trim(), events: macroToNordic(d.events) }, repeat } })}
+          extra={
+            <div className="inline small">
+              <span className="muted">Répéter</span>
+              <Segmented
+                label="Répétition"
+                className="inline"
+                options={[
+                  { value: 'count', label: 'N fois' },
+                  { value: 'held', label: 'Tant que maintenu' },
+                  { value: 'toggle', label: "Jusqu'au prochain appui" },
+                ]}
+                value={mode}
+                disabled={busy}
+                onPick={(v) => setRepeat(v === 'held' ? NORDIC_MACRO_HELD : v === 'toggle' ? NORDIC_MACRO_TOGGLE : 1)}
+              />
+              {mode === 'count' && (
+                <input
+                  className="input num"
+                  type="number"
+                  min={1}
+                  max={250}
+                  value={repeat}
+                  disabled={busy}
+                  aria-label="Nombre de répétitions"
+                  style={{ width: 72, height: 30 }}
+                  onChange={(e) => setRepeat(Math.min(250, Math.max(1, e.target.valueAsNumber || 1)))}
+                />
+              )}
+              {cur.kind === 'macro' && repeat !== cur.repeat && <span className="muted">(à écrire : actuellement {repeatText(cur.repeat)})</span>}
+            </div>
+          }
+        />
+      )}
+    </div>
+  )
+}
+
 // ── Boutons ────────────────────────────────────────────────────────────────
 
 const CHOICES: { value: string; label: string; binding: NordicBinding }[] = [
@@ -144,7 +271,7 @@ const CHOICES: { value: string; label: string; binding: NordicBinding }[] = [
 ]
 
 const valueOf = (b: NordicBinding) =>
-  b.kind === 'mouse' ? `m${b.mask}` : b.kind === 'key' ? `k${b.mods}:${b.key}` : b.kind === 'raw' ? `r${b.mode}:${b.a1}:${b.a2}` : b.kind
+  b.kind === 'mouse' ? `m${b.mask}` : b.kind === 'key' ? `k${b.mods}:${b.key}` : b.kind === 'macro' ? `macro:${b.repeat}` : b.kind === 'raw' ? `r${b.mode}:${b.a1}:${b.a2}` : b.kind
 
 const MOD_NAMES: [number, string][] = [
   [0x01, 'Ctrl'], [0x02, 'Maj'], [0x04, 'Alt'], [0x08, 'Win'],
@@ -155,6 +282,8 @@ export function describeNordic(b: NordicBinding): string {
   switch (b.kind) {
     case 'key':
       return [...MOD_NAMES.filter(([bit]) => b.mods & bit).map(([, n]) => n), hidKeyName(b.key)].join(' + ')
+    case 'macro':
+      return `Macro (${repeatText(b.repeat)})`
     case 'raw':
       return `Action inconnue (${b.mode}:${b.a1}:${b.a2})`
     default:
@@ -210,7 +339,7 @@ function Buttons({ current, busy, apply }: { current: NordicBinding[]; busy: boo
 function ButtonRow({ label, current, disabled, onApply }: { label: string; current: NordicBinding; disabled: boolean; onApply: (b: NordicBinding) => void }) {
   const [capturing, setCapturing] = useState(false)
   const [captured, setCaptured] = useState<NordicBinding | null>(null)
-  const special = current.kind === 'key' || current.kind === 'raw'
+  const special = current.kind === 'key' || current.kind === 'raw' || current.kind === 'macro'
 
   const onKey = (e: React.KeyboardEvent) => {
     e.preventDefault()
