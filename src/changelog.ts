@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.1',
+    items: [
+      'X2 V2 : macros en « N fois » seulement (1 à 250). Le firmware de la souris ignore les modes « tant que maintenu » et « jusqu’au prochain appui » du pilote web Pulsar : ils sont retirés.',
+    ],
+  },
+  {
     version: '0.33.0',
     items: [
       'Pulsar X2 V2 : macros. Une macro clavier par bouton (droit, molette, latéraux, bouton DPI), enregistrée au clavier avec Ctrl, Maj, Alt et Win. Elle est rangée dans la souris et marche sans l’appli.',
