@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.33.0',
+    items: [
+      'Pulsar X2 V2 : macros. Une macro clavier par bouton (droit, molette, latéraux, bouton DPI), enregistrée au clavier avec Ctrl, Maj, Alt et Win. Elle est rangée dans la souris et marche sans l’appli.',
+      'X2 V2 : répétition N fois (1 à 250), tant que le bouton est maintenu, ou jusqu’au prochain appui ; « Retirer » rend au bouton son action d’usine.',
+    ],
+  },
+  {
     version: '0.32.1',
     items: [
       'X2 V2 : la carte d’éclairage devient « Témoin DPI ». La souris n’a pas d’autre LED : la couleur à part, sans effet, est retirée ; effet, luminosité et vitesse s’appliquent au témoin.',

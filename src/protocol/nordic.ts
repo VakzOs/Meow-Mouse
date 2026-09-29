@@ -84,6 +84,8 @@ export interface NordicPatch {
   buttons?: { slot: number; binding: NordicBinding }[]
   /** Couleur (#rrggbb) d'un palier DPI, 0 = premier. */
   stageColors?: { stage: number; color: string }[]
+  /** Macro écrite sur un bouton (qui la joue ensuite). */
+  macro?: { slot: number; macro: NordicMacro; repeat: number }
   /** Témoin DPI (seule LED de la X2 V2). */
   led?: { on?: boolean; breathing?: boolean; brightness?: number; speed?: number }
 }
@@ -167,6 +169,7 @@ export function nordicWrites(p: NordicPatch, cur: { maxRate: number; count: numb
     bool(NordicAddr.LedOn, l.on)
   }
   for (const b of p.buttons ?? []) out.push(...nordicButtonWrites(b.slot, b.binding))
+  if (p.macro) out.push(...nordicMacroWrites(p.macro.slot, p.macro.macro, p.macro.repeat))
   return out
 }
 
@@ -198,6 +201,7 @@ export type NordicBinding =
   | { kind: 'dpi' }
   | { kind: 'off' }
   | { kind: 'key'; mods: number; key: number }
+  | { kind: 'macro'; repeat: number }
   | { kind: 'raw'; mode: number; a1: number; a2: number }
 
 /** Réglage d'usine de la X2 V2 (relevé sur celle d'Eric). */
@@ -256,6 +260,7 @@ export function decodeNordicButton(flash: ArrayLike<number>, slot: number): Nord
   if (mode === 0x01 && Object.values(NordicMouse).includes(a1 as never) && a2 === 0) return { kind: 'mouse', mask: a1 }
   if (mode === 0x02 && a1 === 0x01) return { kind: 'dpi' }
   if (mode === 0x00 && a1 === 0 && a2 === 0) return { kind: 'off' }
+  if (mode === 0x06 && a1 === slot) return { kind: 'macro', repeat: a2 }
   if (mode === 0x05 && ((a1 << 8) | a2) === shortcutAddr(slot)) {
     const s = parseShortcut(Array.from({ length: NORDIC_SHORTCUT_SIZE }, (_, i) => flash[shortcutAddr(slot) + i]))
     if (s) return { kind: 'key', ...s }
@@ -279,6 +284,8 @@ export function nordicButtonWrites(slot: number, b: NordicBinding): FlashWrite[]
       return [slotWrite(0x02, 0x01, 0)]
     case 'off':
       return [slotWrite(0x00, 0, 0)]
+    case 'macro':
+      return [slotWrite(0x06, slot, b.repeat & 0xff)]
     case 'key': {
       if (!Number.isInteger(b.key) || b.key < 1 || b.key > 0xff) throw new Error('Touche inconnue.')
       const blob = buildShortcut(b.mods & 0xff, b.key)
@@ -289,4 +296,122 @@ export function nordicButtonWrites(slot: number, b: NordicBinding): FlashWrite[]
     default:
       throw new Error('Action non modifiable ici.')
   }
+}
+
+// ── Macros ─────────────────────────────────────────────────────────────────
+// Une macro par bouton (pilote Bibimbap, « Macro: 768 ») : bloc de 384 octets à
+// 0x300 + 0x180 × n. [longueur du nom, nom UTF-8 (≤ 30, reste à 0xFF),
+// nombre d'événements (≤ 70), événements de 5 octets, checksum].
+// Événement : [(état << 6) | type, valeur (2 octets, petit-boutiste), délai après
+// l'événement en ms (2 octets, gros-boutiste)] ; état 2 = appui, 1 = relâchement ;
+// type 0 = modificateur (bit), 1 = touche (usage HID), 4 = bouton souris,
+// 5 = déplacement, 6 = molette. Checksum = 0x55 − (nombre + octets des événements).
+// Le bouton pointe sa macro : mode 06, arg1 = son n°, arg2 = répétitions
+// (1..250, 254 = tant que le bouton est appuyé, 255 = jusqu'à un autre appui).
+
+export const NORDIC_MACRO_BASE = 0x300
+export const NORDIC_MACRO_SIZE = 384
+export const NORDIC_MACRO_MAX_EVENTS = 70
+export const NORDIC_MACRO_NAME_MAX = 30
+export const NORDIC_MACRO_HELD = 254
+export const NORDIC_MACRO_TOGGLE = 255
+
+export interface NordicMacroEvent {
+  /** 2 = appui, 1 = relâchement, 0 = sans état (déplacement, molette). */
+  state: number
+  type: number
+  value: number
+  /** Attente après l'événement (ms). */
+  delay: number
+}
+
+export interface NordicMacro {
+  name: string
+  events: NordicMacroEvent[]
+}
+
+const macroAddr = (slot: number) => NORDIC_MACRO_BASE + NORDIC_MACRO_SIZE * slot
+
+for (let slot = 0; slot < NORDIC_BUTTONS.length; slot++) for (let i = 0; i < NORDIC_MACRO_SIZE; i++) WRITABLE.add(macroAddr(slot) + i)
+
+/** Bloc écrit : 33 + 5 × n octets (le reste des 384 n'est pas touché, comme le pilote officiel). */
+export function encodeNordicMacro(m: NordicMacro): number[] {
+  const name = Array.from(new TextEncoder().encode(m.name.trim()))
+  if (!name.length) throw new Error('Donne un nom à la macro.')
+  if (name.length > NORDIC_MACRO_NAME_MAX) throw new Error(`Nom trop long (${NORDIC_MACRO_NAME_MAX} octets au plus).`)
+  if (!m.events.length) throw new Error('Macro vide.')
+  if (m.events.length > NORDIC_MACRO_MAX_EVENTS) throw new Error(`Macro trop longue : ${m.events.length} événements, ${NORDIC_MACRO_MAX_EVENTS} au plus.`)
+  const head = [name.length, ...name, ...new Array(NORDIC_MACRO_NAME_MAX - name.length).fill(0xff)]
+  const body = [m.events.length]
+  for (const e of m.events) {
+    if (e.delay < 0 || e.delay > 0xffff || !Number.isInteger(e.delay)) throw new Error('Attente : de 0 à 65535 ms.')
+    body.push(((e.state & 3) << 6) | (e.type & 0x0f), e.value & 0xff, (e.value >> 8) & 0xff, e.delay >> 8, e.delay & 0xff)
+  }
+  body.push(0)
+  body[body.length - 1] = blockChecksum(body)
+  return [...head, ...body]
+}
+
+export function decodeNordicMacro(flash: ArrayLike<number>, slot: number): NordicMacro | null {
+  const a = macroAddr(slot)
+  const len = flash[a]
+  const n = flash[a + 31]
+  if (!len || len > NORDIC_MACRO_NAME_MAX || n > NORDIC_MACRO_MAX_EVENTS) return null
+  const body = Array.from({ length: 5 * n + 2 }, (_, i) => flash[a + 31 + i])
+  if (blockChecksum(body) !== body[body.length - 1]) return null
+  const name = new TextDecoder().decode(Uint8Array.from({ length: len }, (_, i) => flash[a + 1 + i]))
+  const events: NordicMacroEvent[] = []
+  for (let i = 0; i < n; i++) {
+    const p = a + 32 + 5 * i
+    events.push({ state: flash[p] >> 6, type: flash[p] & 0x0f, value: flash[p + 1] | (flash[p + 2] << 8), delay: (flash[p + 3] << 8) | flash[p + 4] })
+  }
+  return { name, events }
+}
+
+/** Zones à lire pour une macro : l'en-tête (nom, nombre), puis les événements. */
+export function nordicMacroRanges(flash: ArrayLike<number>, slot: number): [number, number] | null {
+  const a = macroAddr(slot)
+  const n = flash[a + 31]
+  return n <= NORDIC_MACRO_MAX_EVENTS ? [a + 32, a + 32 + 5 * n + 1] : null
+}
+export const nordicMacroHeader = (slot: number): [number, number] => [macroAddr(slot), macroAddr(slot) + 32]
+
+/** Événements de l'éditeur (touches et attentes) → événements de la souris. */
+export function macroToNordic(events: { kind: 'down' | 'up' | 'delay'; key?: number; ms?: number }[]): NordicMacroEvent[] {
+  const out: NordicMacroEvent[] = []
+  for (const e of events) {
+    if (e.kind === 'delay') {
+      const last = out.at(-1)
+      if (last) last.delay = Math.min(0xffff, last.delay + (e.ms ?? 0)) // une attente en tête n'a pas d'effet
+      continue
+    }
+    const k = e.key ?? 0
+    const mod = k >= 0xe0 && k <= 0xe7
+    out.push({ state: e.kind === 'down' ? 2 : 1, type: mod ? 0 : 1, value: mod ? 1 << (k - 0xe0) : k, delay: 0 })
+  }
+  return out
+}
+
+/** Événements de la souris → éditeur ; null si la macro contient autre chose que des touches. */
+export function nordicToMacro(events: NordicMacroEvent[]): ({ kind: 'down' | 'up'; key: number } | { kind: 'delay'; ms: number })[] | null {
+  const out: ({ kind: 'down' | 'up'; key: number } | { kind: 'delay'; ms: number })[] = []
+  for (const e of events) {
+    if ((e.type !== 0 && e.type !== 1) || (e.state !== 1 && e.state !== 2)) return null
+    let key = e.value
+    if (e.type === 0) {
+      const bit = Math.log2(e.value)
+      if (!Number.isInteger(bit) || bit > 7) return null
+      key = 0xe0 + bit
+    }
+    out.push({ kind: e.state === 2 ? 'down' : 'up', key })
+    if (e.delay) out.push({ kind: 'delay', ms: e.delay })
+  }
+  return out
+}
+
+/** Écritures : le bloc de la macro, puis le bouton (mode 06). */
+export function nordicMacroWrites(slot: number, m: NordicMacro, repeat: number): FlashWrite[] {
+  if (!Number.isInteger(slot) || slot < 1 || slot >= NORDIC_BUTTONS.length) throw new Error('Choisis un bouton (pas le gauche).')
+  if (!((repeat >= 1 && repeat <= 250) || repeat === NORDIC_MACRO_HELD || repeat === NORDIC_MACRO_TOGGLE)) throw new Error('Répétitions : de 1 à 250.')
+  return [{ addr: macroAddr(slot), bytes: encodeNordicMacro(m) }, ...nordicButtonWrites(slot, { kind: 'macro', repeat })]
 }

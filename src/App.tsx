@@ -333,6 +333,7 @@ export default function App() {
     if (!(await mouse.setOnline(1))) throw new Error('Le dongle répond mais la souris est éteinte ou hors de portée.')
     try {
       const flash = await mouse.readConfigImage()
+      if (decodeConfig(flash).nordicDpi) await mouse.readNordicMacros(flash)
       const battery = await mouse.battery().catch(() => null)
       const firmware = await mouse.firmwareVersion()
       const dongle = info.wired ? null : await mouse.dongleVersion()

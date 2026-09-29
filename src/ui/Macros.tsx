@@ -12,7 +12,7 @@ interface MacroInfo {
   bytes: number
 }
 
-interface Draft {
+export interface Draft {
   id: number
   name: string
   events: MacroEvent[]
@@ -23,7 +23,7 @@ interface Draft {
 const profileOf = (p: number) => (p >= 1 && p <= 6 ? p : 1)
 
 /** Retire les attentes en fin de macro (inutiles) et relâche les touches restées appuyées. */
-function tidy(events: MacroEvent[]): MacroEvent[] {
+export function tidy(events: MacroEvent[]): MacroEvent[] {
   const out = [...events]
   const held = new Set<number>()
   for (const e of out) if (e.kind === 'down') held.add(e.key); else if (e.kind === 'up') held.delete(e.key)
@@ -142,13 +142,37 @@ export default function Macros({ mouse, snap, ro, busy, apply }: SectionProps) {
   )
 }
 
-function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
+/** Touches de modification (usage HID 0xE0..0xE7), enregistrables sur la X2 V2. */
+const MODIFIER_HID: Record<string, number> = {
+  ControlLeft: 0xe0, ShiftLeft: 0xe1, AltLeft: 0xe2, MetaLeft: 0xe3,
+  ControlRight: 0xe4, ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7,
+}
+const MODIFIER_NAMES: Record<number, string> = {
+  0xe0: 'Ctrl', 0xe1: 'Maj', 0xe2: 'Alt', 0xe3: 'Win', 0xe4: 'Ctrl droit', 0xe5: 'Maj droite', 0xe6: 'AltGr', 0xe7: 'Win droit',
+}
+const keyName = (k: number) => MODIFIER_NAMES[k] ?? hidKeyName(k)
+
+/**
+ * Éditeur de macro (enregistrement au clavier, attentes). Réglé pour la F01 par
+ * défaut ; `measure`, `title`, `extra`… l'adaptent à une autre souris (X2 V2).
+ */
+export function Editor({ draft, disabled, onChange, onDelete, onWrite, title, measure, maxNameChars = MACRO_LIMITS.maxNameChars, extra, writeLabel = 'Écrire sur la souris', deleteLabel = 'Supprimer', recordModifiers = false }: {
   draft: Draft
   disabled: boolean
   onChange: (d: Draft) => void
   onDelete: (d: Draft) => void
   onWrite: (d: Draft) => void
+  title?: string
+  /** Taille affichée et erreur éventuelle (par défaut : octets du format F01). */
+  measure?: (events: MacroEvent[]) => { text: string; error: string | null }
+  maxNameChars?: number
+  extra?: React.ReactNode
+  writeLabel?: string
+  deleteLabel?: string
+  /** Enregistrer aussi Ctrl, Maj, Alt, Win (la F01 ne les gère pas dans ses macros). */
+  recordModifiers?: boolean
 }) {
+  const hidOf = (code: string) => CODE_TO_HID[code] ?? (recordModifiers ? MODIFIER_HID[code] : undefined)
   const [hold, setHold] = useState(50)
   const [interval, setInterval_] = useState(50)
   const [realTiming, setRealTiming] = useState(false)
@@ -163,12 +187,15 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
   const setEvents = (ev: MacroEvent[]) => onChange({ ...draft, events: ev })
 
   let error: string | null = null
-  let size = 0
-  try {
-    size = encodeMacro(events).length
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e)
-  }
+  let sizeText = ''
+  if (measure) ({ text: sizeText, error } = measure(events))
+  else
+    try {
+      sizeText = `${encodeMacro(events).length} / ${MACRO_LIMITS.maxBytes} octets`
+    } catch (e) {
+      sizeText = `0 / ${MACRO_LIMITS.maxBytes} octets`
+      error = e instanceof Error ? e.message : String(e)
+    }
   if (!draft.name.trim()) error = 'Donne un nom à la macro'
 
   const startRec = () => {
@@ -198,7 +225,7 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!recording) return
     e.preventDefault()
-    const k = CODE_TO_HID[e.code]
+    const k = hidOf(e.code)
     if (k === undefined || e.repeat || rec.current.held.has(k)) return
     rec.current.held.add(k)
     push('down', k, e.timeStamp)
@@ -206,7 +233,7 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
   const onKeyUp = (e: React.KeyboardEvent) => {
     if (!recording) return
     e.preventDefault()
-    const k = CODE_TO_HID[e.code]
+    const k = hidOf(e.code)
     if (k === undefined || !rec.current.held.has(k)) return
     rec.current.held.delete(k)
     push('up', k, e.timeStamp)
@@ -225,12 +252,10 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
     <section className="card">
       <div className="card-head">
         <h2>
-          Macro n° {draft.id}
+          {title ?? `Macro n° ${draft.id}`}
           {!draft.saved && <span className="tag" style={{ marginLeft: 8 }}>nouvelle</span>}
         </h2>
-        <span className="small muted">
-          {size} / {MACRO_LIMITS.maxBytes} octets
-        </span>
+        <span className="small muted">{sizeText}</span>
       </div>
       <div className="card-pad">
         <div className="inline">
@@ -239,12 +264,13 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
             id="mname"
             className="input"
             value={draft.name}
-            maxLength={MACRO_LIMITS.maxNameChars}
+            maxLength={maxNameChars}
             disabled={disabled}
             onChange={(e) => onChange({ ...draft, name: e.target.value })}
             style={{ flex: 1, minWidth: 160 }}
           />
         </div>
+        {extra}
         <div className="inline small">
           <label className="inline">
             <input type="checkbox" className="sw" checked={realTiming} onChange={() => setRealTiming(!realTiming)} disabled={recording} />
@@ -304,7 +330,7 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
               </span>
             ) : (
               <span>
-                <span className="k">{hidKeyName(e.key)}</span> <span className="muted small">{e.kind === 'down' ? 'appuyée' : 'relâchée'}</span>
+                <span className="k">{keyName(e.key)}</span> <span className="muted small">{e.kind === 'down' ? 'appuyée' : 'relâchée'}</span>
               </span>
             )}
             <button className="icon-btn" disabled={disabled || recording} aria-label={`Supprimer l'étape ${i + 1}`} onClick={() => remove(i)}>
@@ -320,11 +346,11 @@ function Editor({ draft, disabled, onChange, onDelete, onWrite }: {
         <div className="actions">
           {draft.saved && (
             <button className="btn danger" disabled={disabled || recording} onClick={() => onDelete(draft)}>
-              Supprimer
+              {deleteLabel}
             </button>
           )}
           <button className="btn inv" disabled={disabled || recording || !!error} onClick={() => onWrite(draft)}>
-            Écrire sur la souris
+            {writeLabel}
           </button>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeConfig, decodeNordicStage } from './decode'
 import { PulsarMouse, ProtocolError } from './device'
 import { MockX2V2 } from './mock'
-import { encodeNordicColor, NORDIC_FACTORY_BUTTONS, NordicAddr, NordicMouse, buildShortcut, decodeNordicButton, encodeNordicStage, isNordicWritable, nordicButtonWrites, nordicWrites, parseShortcut } from './nordic'
+import { decodeNordicMacro, encodeNordicMacro, macroToNordic, nordicToMacro, NORDIC_MACRO_HELD, encodeNordicColor, NORDIC_FACTORY_BUTTONS, NordicAddr, NordicMouse, buildShortcut, decodeNordicButton, encodeNordicStage, isNordicWritable, nordicButtonWrites, nordicWrites, parseShortcut } from './nordic'
 
 const cur = { maxRate: 4000, count: 4, active: 2 }
 
@@ -158,5 +158,61 @@ describe('X2 V2 : éclairage', () => {
     expect(c.nordicLed).toMatchObject({ on: { value: 1, valid: true }, effect: { value: 1, valid: true }, brightness: { value: 0xff, valid: true }, speed: { value: 5, valid: true } })
     expect(() => nordicWrites({ led: { brightness: 100 } }, cur)).toThrow()
     expect(() => nordicWrites({ stageColors: [{ stage: 4, color: '#000000' }] }, cur)).toThrow()
+  })
+})
+
+describe('X2 V2 : macros', () => {
+  const ctrlC = [
+    { kind: 'down' as const, key: 0xe0 },
+    { kind: 'delay' as const, ms: 20 },
+    { kind: 'down' as const, key: 0x06 },
+    { kind: 'delay' as const, ms: 50 },
+    { kind: 'up' as const, key: 0x06 },
+    { kind: 'up' as const, key: 0xe0 },
+  ]
+
+  it("convertit l'éditeur au format de la souris et retour", () => {
+    const ev = macroToNordic(ctrlC)
+    expect(ev).toEqual([
+      { state: 2, type: 0, value: 1, delay: 20 },
+      { state: 2, type: 1, value: 6, delay: 50 },
+      { state: 1, type: 1, value: 6, delay: 0 },
+      { state: 1, type: 0, value: 1, delay: 0 },
+    ])
+    expect(nordicToMacro(ev)).toEqual(ctrlC)
+    expect(nordicToMacro([{ state: 2, type: 4, value: 1, delay: 0 }])).toBeNull() // clic souris : pas dans l'éditeur
+  })
+
+  it('encode le bloc comme le pilote officiel', () => {
+    const b = encodeNordicMacro({ name: 'Copier', events: macroToNordic(ctrlC) })
+    expect(b).toHaveLength(33 + 5 * 4)
+    expect(b.slice(0, 7)).toEqual([6, ...Array.from(new TextEncoder().encode('Copier'))])
+    expect(b[7]).toBe(0xff)
+    expect(b[31]).toBe(4)
+    expect(b.slice(32, 37)).toEqual([0x80, 1, 0, 0, 20]) // appui Ctrl, 20 ms
+    expect(b.slice(47, 52)).toEqual([0x40, 1, 0, 0, 0]) // relâchement Ctrl
+    const sum = b.slice(31, 52).reduce((a, x) => a + x, 0)
+    expect(b[52]).toBe((0x55 - sum) & 0xff)
+    expect(() => encodeNordicMacro({ name: '', events: macroToNordic(ctrlC) })).toThrow()
+    expect(() => encodeNordicMacro({ name: 'x', events: [] })).toThrow()
+  })
+
+  it('écrit une macro sur un bouton et la relit', async () => {
+    const dev = new MockX2V2()
+    const m = new PulsarMouse(dev)
+    m.timeoutMs = 20
+    await m.open()
+    m.allowNordicWrites = true
+    const macro = { name: 'Copier', events: macroToNordic(ctrlC) }
+    for (const w of nordicWrites({ macro: { slot: 3, macro, repeat: NORDIC_MACRO_HELD } }, cur)) await m.writeFlash(w.addr, w.bytes)
+    const flash = await m.readConfigImage()
+    await m.readNordicMacros(flash)
+    const c = decodeConfig(flash)
+    expect(c.nordicButtons?.[3]).toEqual({ kind: 'macro', repeat: 254 })
+    expect(c.nordicMacros?.[3]).toEqual(macro)
+    expect(c.nordicMacros?.[4]).toBeNull()
+    expect(decodeNordicMacro(flash, 3)?.name).toBe('Copier')
+    expect(() => nordicWrites({ macro: { slot: 0, macro, repeat: 1 } }, cur)).toThrow(/gauche/)
+    expect(isNordicWritable(0x300 + 0x180 * 6, 1)).toBe(false)
   })
 })
