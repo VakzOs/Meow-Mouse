@@ -181,6 +181,25 @@ describe('gestion des scripts : robustesse', () => {
   })
 })
 
+describe('MEOW/SCRIPT coupé dans Réglages', () => {
+  it('arrête le script en cours, puis le relance quand l’outil est réactivé', async () => {
+    const fs = require('node:fs')
+    const os = require('node:os')
+    const path = require('node:path')
+    const { ScriptHost } = require('../electron/lua/scripts.cjs')
+    const host = new ScriptHost({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'pv-lua-')), send: () => {}, onDpi: () => {} })
+    host.helperSend = () => {}
+    host.saveProfile(1, { enabled: true, active: 'a', scripts: [{ id: 'a', name: 'Test', key: '', block: [], code: 'function OnEvent(e) end' }] })
+    await host.setProfile(1)
+    expect(host.worker).toBeTruthy()
+    await host.setDisabled(true)
+    expect(host.worker).toBeFalsy()
+    await host.setDisabled(false)
+    expect(host.worker).toBeTruthy()
+    await host.dispose()
+  })
+})
+
 describe('mise à jour depuis le dépôt', () => {
   it('compte les nouveautés de origin/main et lit leur version', async () => {
     const { execSync } = require('node:child_process')
@@ -248,7 +267,7 @@ describe('macros de la souris jouées par un script', () => {
   })
 })
 
-describe('SCRIPT/VAK : plusieurs scripts par profil', () => {
+describe('MEOW/SCRIPT : plusieurs scripts par profil', () => {
   it('reprend l’ancien script, change de script à chaud (suivant, activer/désactiver)', async () => {
     const fs = require('node:fs')
     const os = require('node:os')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 // Module du processus principal (CommonJS), testé tel quel.
 import { cleanLibrary, migrate, nextScript } from '../electron/lua/library.cjs'
 
-describe('bibliothèque SCRIPT/VAK', () => {
+describe('bibliothèque MEOW/SCRIPT', () => {
   it('reprend l’ancien format : un script par profil devient « Script 1 »', () => {
     const { lib: l, codes } = migrate({ 1: { enabled: true, block: ['X2', 'L'] } }, (p) => (p === 1 ? 'print(1)' : ''))
     expect(l.profiles[1]).toEqual({ enabled: true, active: 's1', scripts: [{ id: 's1', name: 'Script 1', block: ['X2'], key: '' }] })

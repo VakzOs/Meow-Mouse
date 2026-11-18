@@ -17,6 +17,7 @@ export const ICONS = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   zoom: 'M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM15.5 15.5L20 20M10.5 8v5M8 10.5h5',
   cross: 'M12 3v6M12 15v6M3 12h6M15 12h6M12 11.5v1',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 } as const
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
@@ -411,29 +412,29 @@ export function Hint({ text }: { text: string }) {
   )
 }
 
-/** « SCRIPT/VAK » dans la police du logo, slash vert. */
+/** « MEOW/SCRIPT » dans la police du logo, slash vert. */
 export function ScriptName() {
   return (
     <span className="logo">
-      SCRIPT<span className="slash-green">/</span>VAK
+      MEOW<span className="slash-green">/</span>SCRIPT
     </span>
   )
 }
 
-/** « CROSS/VAK » dans la police du logo, slash jaune. */
+/** « MEOW/CROSS » dans la police du logo, slash jaune. */
 export function CrossName() {
   return (
     <span className="logo">
-      CROSS<span className="slash-yellow">/</span>VAK
+      MEOW<span className="slash-yellow">/</span>CROSS
     </span>
   )
 }
 
-/** « SCOPE/VAK » dans la police du logo (grasse, élargie), slash rouge. */
+/** « MEOW/SCOPE » dans la police du logo (grasse, élargie), slash rouge. */
 export function ScopeName() {
   return (
     <span className="logo">
-      SCOPE<span className="slash-red">/</span>VAK
+      MEOW<span className="slash-red">/</span>SCOPE
     </span>
   )
 }

@@ -8,13 +8,20 @@ export interface GameRule {
   /** Nom du programme, sans « .exe » (ex. « League of Legends »). */
   exe: string
   profile: number
-  /** SCOPE/VAK utilisable dans ce jeu. */
+  /** MEOW/SCOPE utilisable dans ce jeu. */
   scope?: boolean
-  /** Réticule CROSS/VAK affiché dans ce jeu. */
+  /** Réticule MEOW/CROSS affiché dans ce jeu. */
   cross?: boolean
 }
 
+/** Outils qu'on peut couper dans Réglages (identifiants des sections). */
+export const TOOLS = ['scripts', 'zoom', 'cross', 'tester'] as const
+export type ToolId = (typeof TOOLS)[number]
+export const toolOff = (c: Pick<AutoConfig, 'toolsOff'> | null | undefined, t: string) => !!c?.toolsOff?.includes(t as ToolId)
+
 export interface AutoConfig {
+  /** Outils coupés dans Réglages : cachés dans l'appli et inactifs. */
+  toolsOff?: ToolId[]
   enabled: boolean
   /** Profil hors jeu (0 = ne rien changer). */
   defaultProfile: number
@@ -23,7 +30,7 @@ export interface AutoConfig {
   osd?: boolean
   /** Loupe à l'écran (type Scope X). */
   zoom?: ZoomConfig
-  /** Réticule à l'écran CROSS/VAK. */
+  /** Réticule à l'écran MEOW/CROSS. */
   cross?: Partial<CrossConfig>
   /** Alerte batterie faible (sous 20 %, puis 10 %) : bulle à l'écran, notification Windows ou rien. */
   batteryAlert?: 'bubble' | 'notification' | 'off'
@@ -86,7 +93,7 @@ export interface OpenWindow {
 
 export type ScriptButton = 'R' | 'M' | 'X1' | 'X2'
 
-/** Un script de SCRIPT/VAK (plusieurs par profil, un seul actif). */
+/** Un script de MEOW/SCRIPT (plusieurs par profil, un seul actif). */
 export interface ScriptItem {
   id: string
   name: string
@@ -98,7 +105,7 @@ export interface ScriptItem {
 }
 
 export interface ProfileScripts {
-  /** SCRIPT/VAK actif sur ce profil. */
+  /** MEOW/SCRIPT actif sur ce profil. */
   enabled: boolean
   /** Script lancé quand le profil est actif. */
   active: string | null
@@ -205,7 +212,7 @@ export interface DesktopApi {
 export const desktop: DesktopApi | undefined = (globalThis as { pulsarDesktop?: DesktopApi }).pulsarDesktop
 
 /** Programmes à ignorer : l'appli elle-même et le bureau Windows (garder le profil en cours). */
-const IGNORED = new Set(['', 'pulsar-vak', 'electron', 'explorer', 'shellexperiencehost', 'searchhost', 'startmenuexperiencehost', 'lockapp'])
+const IGNORED = new Set(['', 'meow-mouse', 'pulsar-vak', 'electron', 'explorer', 'shellexperiencehost', 'searchhost', 'startmenuexperiencehost', 'lockapp'])
 
 const norm = (exe: string) => exe.trim().replace(/\.exe$/i, '').toLowerCase()
 

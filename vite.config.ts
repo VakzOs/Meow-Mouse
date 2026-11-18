@@ -6,6 +6,6 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [react()],
   base: './',
-  // Deuxième page : le réticule CROSS/VAK, affiché par-dessus le jeu par l'appli de bureau.
+  // Deuxième page : le réticule MEOW/CROSS, affiché par-dessus le jeu par l'appli de bureau.
   build: { rollupOptions: { input: { main: 'index.html', crosshair: 'crosshair.html' } } },
 })

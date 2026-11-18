@@ -15,7 +15,7 @@ Statut : ✅ vérifié dans le code du pilote · 🧪 à confirmer sur la vraie 
 
 | | |
 |---|---|
-| Vendor ID | `0x3710` (et `0x3554` pour certains modèles) |
+| Vendor ID | `0x3710` (et `0x3554` pour certains modèles ; `0x373B` pour les souris ATK, même protocole, 🧪 lecture seule) |
 | Product ID dongle 8K | `0x5406` (liste complète dans `cfg.json` du pilote) |
 | Canal de config | collection HID avec **1 rapport d'entrée et 1 de sortie, report ID 8** |
 | MID Feinmann F01 | `101` (renvoyé par la poignée de main) |

@@ -52,11 +52,11 @@ licence MIT — Copyright © 2017-2019 Benoit Giannangeli, © 2017-2025 Daurnima
 
 L'API des scripts reprend les noms de fonctions documentés par Logitech pour
 LGS / G HUB, pour que les scripts existants fonctionnent tels quels.
-Pulsar-Vak n'est pas affilié à Logitech.
+Meow-Mouse n'est pas affilié à Logitech.
 
 ## Formats de macros d'autres logiciels
 
-Pulsar/Vak lit les fichiers de macros exportés par Razer Synapse, Corsair
+Meow/Mouse lit les fichiers de macros exportés par Razer Synapse, Corsair
 iCUE, Bloody / A4Tech (éditeur Oscar) et Sharkoon, pour les convertir. Il
 n'est affilié à aucune de ces marques ; les formats ont été reconstitués à
 partir de fichiers publics.

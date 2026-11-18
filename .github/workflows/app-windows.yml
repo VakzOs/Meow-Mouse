@@ -40,6 +40,6 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" release/*.exe --clobber
           else
-            gh release create "v$VERSION" release/*.exe --target "$GITHUB_SHA" --title "Pulsar-Vak $VERSION" \
-              --notes "Installateur Windows : télécharge Pulsar-Vak-Setup-$VERSION.exe ci-dessous."
+            gh release create "v$VERSION" release/*.exe --target "$GITHUB_SHA" --title "Meow-Mouse $VERSION" \
+              --notes "Installateur Windows : télécharge Meow-Mouse-Setup-$VERSION.exe ci-dessous."
           fi

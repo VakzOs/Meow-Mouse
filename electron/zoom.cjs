@@ -76,7 +76,7 @@ class ZoomOverlay {
    */
   constructor({ isGame, helper, log = () => {}, extraWindows = () => [], onShown = () => {} }) {
     this.isGame = isGame
-    /** Autres fenêtres à exclure de la loupe native (réticule CROSS/VAK). */
+    /** Autres fenêtres à exclure de la loupe native (réticule MEOW/CROSS). */
     this.extraWindows = extraWindows
     this.onShownCb = onShown
     this.helper = helper

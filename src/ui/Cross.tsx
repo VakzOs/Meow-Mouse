@@ -180,7 +180,7 @@ function ImageCard({ c, off, set }: { c: CrossConfig; off: boolean; set: (p: Par
 
 const SWATCHES = ['#ffd60a', '#00ff66', '#00e5ff', '#ff3b30', '#ff2bd6', '#ffffff']
 
-/** CROSS/VAK : réticule à l'écran, type Crosshair X (application de bureau). */
+/** MEOW/CROSS : réticule à l'écran, type Crosshair X (application de bureau). */
 export default function Cross({ config, onChange }: { config: AutoConfig; onChange: (c: AutoConfig) => void }) {
   const c: CrossConfig = cleanCross({ ...CROSS_DEFAULT, ...config.cross })
   const set = (patch: Partial<CrossConfig>) => onChange({ ...config, cross: { ...c, ...patch } })
@@ -199,15 +199,15 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
               Réticule au centre de l'écran, par-dessus le jeu.
             </span>
           </span>
-          <input className="sw" type="checkbox" aria-label="Activer CROSS/VAK" checked={c.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <input className="sw" type="checkbox" aria-label="Activer MEOW/CROSS" checked={c.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
         </div>
         <div className="row">
           <span>
             Seulement dans les jeux choisis
-            <Hint text="Le réticule n'apparaît que dans les jeux où « Utiliser CROSS/VAK dans ce jeu » est coché (section Jeux). Décoché : tout le temps." />
+            <Hint text="Le réticule n'apparaît que dans les jeux où « Utiliser MEOW/CROSS dans ce jeu » est coché (section Jeux). Décoché : tout le temps." />
             {c.onlyGames && (
               <span className="muted small" style={{ display: 'block' }}>
-                {chosen.length ? chosen.join(', ') : 'Aucun jeu choisi : coche « Utiliser CROSS/VAK dans ce jeu » dans la section Jeux.'}
+                {chosen.length ? chosen.join(', ') : 'Aucun jeu choisi : coche « Utiliser MEOW/CROSS dans ce jeu » dans la section Jeux.'}
               </span>
             )}
           </span>
@@ -318,7 +318,7 @@ export default function Cross({ config, onChange }: { config: AutoConfig; onChan
         )}
         <div className="card-foot">
           <span className="muted small">
-            Centré sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Reste au-dessus de la loupe SCOPE/VAK.
+            Centré sur l'écran principal. Visible en plein écran fenêtré (sans bordure), pas en plein écran exclusif. Reste au-dessus de la loupe MEOW/SCOPE.
           </span>
         </div>
       </section>

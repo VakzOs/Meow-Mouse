@@ -1,4 +1,4 @@
-// TEST/VAK : logique pure (molette, fréquence Windows, rapport exportable).
+// MEOW/TEST : logique pure (molette, fréquence Windows, rapport exportable).
 
 // ── Molette : crans à contresens ──
 
@@ -133,7 +133,7 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
 
 export function buildReport(d: ReportData): string {
   const L: string[] = []
-  L.push('PULSAR/VAK — rapport TEST/VAK')
+  L.push('MEOW/MOUSE — rapport MEOW/TEST')
   L.push(`Date : ${d.date.toLocaleString('fr-FR')}`)
   L.push(`Appli : ${d.app}`)
   if (d.mouse) {

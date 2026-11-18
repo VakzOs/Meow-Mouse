@@ -1,4 +1,4 @@
-// CROSS/VAK : réticule affiché au centre de l'écran principal, par-dessus le
+// MEOW/CROSS : réticule affiché au centre de l'écran principal, par-dessus le
 // jeu (fenêtre transparente, jamais active, clics traversants). Dessin :
 // crosshair.html (src/crosshair.ts, commun avec l'aperçu de l'interface).
 // Visible seulement dans les jeux choisis (section Jeux), sauf réglage contraire.

@@ -1,4 +1,4 @@
-// Pulsar-Vak : application de bureau (Windows).
+// Meow-Mouse : application de bureau (Windows).
 // La fenêtre affiche la même interface que la page web (dossier dist/). En plus :
 //   - WebHID sans sélecteur : les souris Pulsar sont autorisées d'office ;
 //   - l'appli reste dans la zone de notification quand on ferme la fenêtre ;
@@ -18,11 +18,14 @@ const { ZoomOverlay, cleanZoom } = require('./zoom.cjs')
 const { CrossOverlay, cleanCrossLoose } = require('./crosshair.cjs')
 const crossImages = require('./cross-images.cjs')
 
-const VENDOR_IDS = [0x3710, 0x3554]
+const VENDOR_IDS = [0x3710, 0x3554, 0x373b]
 const DIST = path.join(__dirname, '..', 'dist')
 const HIDDEN_ARG = '--cache'
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+
+// Dossier des réglages inchangé depuis le renommage (ex-Pulsar-Vak) : sinon profils, scripts et historiques seraient perdus.
+app.setPath('userData', path.join(app.getPath('appData'), 'pulsar-vak'))
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -32,7 +35,7 @@ let quitting = false
 let status = { profile: 0, battery: null, charging: false, remaining: null, names: {} }
 /** Loupe à l'écran (type Scope X), voir zoom.cjs. */
 let zoom = null
-/** Réticule à l'écran CROSS/VAK, voir crosshair.cjs. */
+/** Réticule à l'écran MEOW/CROSS, voir crosshair.cjs. */
 let cross = null
 
 // ── Réglages du bureau (profils par jeu, démarrage) ──
@@ -40,7 +43,10 @@ let cross = null
 const configFile = () => path.join(app.getPath('userData'), 'profils-jeux.json')
 const DEFAULT_HOTKEYS = [1, 2, 3, 4, 5, 6].map((p) => `CommandOrControl+Alt+${p}`)
 const BATTERY_ALERTS = ['bubble', 'notification', 'off']
-const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble', zoom: cleanZoom({}), cross: cleanCrossLoose({}) }
+// Mêmes identifiants que TOOLS (src/desktop.ts).
+const TOOLS = ['scripts', 'zoom', 'cross', 'tester']
+const toolOff = (c, t) => Array.isArray(c.toolsOff) && c.toolsOff.includes(t)
+const DEFAULT_CONFIG = { enabled: false, defaultProfile: 0, rules: [], osd: true, hotkeys: true, hotkeyKeys: DEFAULT_HOTKEYS, batteryAlert: 'bubble', zoom: cleanZoom({}), cross: cleanCrossLoose({}), toolsOff: [] }
 
 function readConfig() {
   try {
@@ -54,6 +60,7 @@ function readConfig() {
 function writeConfig(c) {
   const clean = {
     enabled: !!c.enabled,
+    toolsOff: TOOLS.filter((t) => toolOff(c, t)),
     osd: c.osd !== false,
     batteryAlert: BATTERY_ALERTS.includes(c.batteryAlert) ? c.batteryAlert : 'bubble',
     zoom: cleanZoom(c.zoom),
@@ -71,9 +78,15 @@ function writeConfig(c) {
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
   fs.writeFileSync(configFile(), JSON.stringify(clean, null, 2))
   if (app.isReady()) applyHotkeys(clean)
-  zoom?.configure(clean.zoom)
-  cross?.configure(clean.cross)
+  applyTools(clean)
   return clean
+}
+
+/** Applique loupe, réticule et scripts ; un outil coupé dans Réglages reste inactif. */
+function applyTools(cfg) {
+  zoom?.configure({ ...cfg.zoom, enabled: cfg.zoom.enabled && !toolOff(cfg, 'zoom') })
+  cross?.configure({ ...cfg.cross, enabled: cfg.cross.enabled && !toolOff(cfg, 'cross') })
+  scripts?.setDisabled(toolOff(cfg, 'scripts'))
 }
 
 // ── Raccourcis globaux des profils (choisis dans « Jeux », Ctrl + Alt + 1 à 6 par défaut) ──
@@ -233,18 +246,18 @@ async function runUpdateCheck(manual) {
   updateTray()
   win?.webContents.send('update-state', updateState())
   if (update.error) {
-    if (manual) dialog.showMessageBox({ type: 'warning', title: 'PULSAR/VAK', message: 'Mise à jour', detail: update.error })
+    if (manual) dialog.showMessageBox({ type: 'warning', title: 'MEOW/MOUSE', message: 'Mise à jour', detail: update.error })
     return
   }
   if (!update.available) {
-    if (manual) dialog.showMessageBox({ type: 'info', title: 'PULSAR/VAK', message: `PULSAR/VAK est à jour (${app.getVersion()}).` })
+    if (manual) dialog.showMessageBox({ type: 'info', title: 'MEOW/MOUSE', message: `MEOW/MOUSE est à jour (${app.getVersion()}).` })
     return
   }
   if (manual) return askUpdate()
   if (updateNotified === update.remote || !Notification.isSupported()) return
   updateNotified = update.remote
   const n = new Notification({
-    title: 'Mise à jour de PULSAR/VAK disponible',
+    title: 'Mise à jour de MEOW/MOUSE disponible',
     body: `Version ${update.version ?? '?'} (${update.behind} changement${update.behind > 1 ? 's' : ''}). Clique pour installer.`,
     icon: iconPath(),
   })
@@ -260,12 +273,12 @@ async function askUpdate() {
   if (!update?.available) return
   const r = await dialog.showMessageBox({
     type: 'question',
-    title: 'PULSAR/VAK',
+    title: 'MEOW/MOUSE',
     message: `Mettre à jour vers la version ${update.version ?? '?'} ?`,
     detail:
       `${update.behind} changement${update.behind > 1 ? 's' : ''} depuis ta version (${app.getVersion()}).\n\n` +
       "Une console va récupérer le code, reconstruire l'appli (quelques minutes), puis la réinstaller et la relancer. " +
-      "PULSAR/VAK se fermera juste avant l'installation.",
+      "MEOW/MOUSE se fermera juste avant l'installation.",
     buttons: ['Mettre à jour', 'Plus tard'],
     defaultId: 0,
     cancelId: 1,
@@ -274,7 +287,7 @@ async function askUpdate() {
   try {
     startUpdate(buildInfo, process.execPath)
   } catch (e) {
-    dialog.showMessageBox({ type: 'error', title: 'PULSAR/VAK', message: 'Mise à jour impossible', detail: e.message })
+    dialog.showMessageBox({ type: 'error', title: 'MEOW/MOUSE', message: 'Mise à jour impossible', detail: e.message })
   }
 }
 
@@ -362,7 +375,7 @@ function createWindow(show) {
     minWidth: 980,
     minHeight: 640,
     show,
-    title: 'PULSAR/VAK',
+    title: 'MEOW/MOUSE',
     icon: iconPath(),
     backgroundColor: '#F4F4F1',
     autoHideMenuBar: true,
@@ -406,10 +419,10 @@ function updateTray() {
   if (!tray) return
   const cfg = readConfig()
   const bat = status.battery == null ? '' : ` · ${status.battery} %${status.charging ? ' (en charge)' : status.remaining ? ` (~${status.remaining})` : ''}`
-  tray.setToolTip(`PULSAR/VAK${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
+  tray.setToolTip(`MEOW/MOUSE${status.profile ? ` · ${profileName(status.profile)}` : ''}${bat}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Ouvrir PULSAR/VAK', click: showWindow },
+      { label: 'Ouvrir MEOW/MOUSE', click: showWindow },
       { type: 'separator' },
       ...[1, 2, 3, 4, 5, 6].map((p) => ({
         label: profileName(p),
@@ -503,13 +516,13 @@ app.setAppUserModelId('fr.vakzos.pulsarvak')
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
-    // Images de réticule importées (CROSS/VAK), rangées dans les données de l'appli.
+    // Images de réticule importées (MEOW/CROSS), rangées dans les données de l'appli.
     const userCross = rel.startsWith('user-cross/') ? crossImages.filePath(rel.slice('user-cross/'.length)) : undefined
     if (userCross === null) return new Response('interdit', { status: 403 })
     const file = userCross || path.normalize(path.join(DIST, rel))
     if (!userCross && !file.startsWith(DIST)) return new Response('interdit', { status: 403 })
     // Page « isolée » (COOP/COEP) : horodatages des événements à 5 µs au lieu de 0,1 ms,
-    // nécessaire pour mesurer une souris 8 kHz (TEST/VAK). Tout est servi par app://, même origine.
+    // nécessaire pour mesurer une souris 8 kHz (MEOW/TEST). Tout est servi par app://, même origine.
     return net.fetch(pathToFileURL(file).toString()).then((res) => {
       const headers = new Headers(res.headers)
       headers.set('Cross-Origin-Opener-Policy', 'same-origin')
@@ -571,10 +584,9 @@ app.whenReady().then(() => {
     helper: { keep: (on) => scripts.keepHelper(on), send: (l) => scripts.helperSend(l), ready: () => scripts.helperReady },
     log: (m) => console.warn(m),
   })
-  zoom.configure(readConfig().zoom)
   ipcMain.on('zoom:test', () => zoom.test())
   cross = new CrossOverlay({ isGame: isCrossGame, onWindow: () => zoom?.sendExclusions() })
-  cross.configure(readConfig().cross)
+  applyTools(readConfig())
   ipcMain.on('cross:test', () => cross.test())
   const tryIpc = (fn) => async (...a) => {
     try {
@@ -607,6 +619,9 @@ app.whenReady().then(() => {
     if (status.profile) scripts.setProfile(status.profile)
   })
 
+  // Renommage : l'entrée de démarrage de Windows pointait vers Pulsar-Vak.exe (même dossier).
+  if (app.getLoginItemSettings({ ...LOGIN_ITEM, path: path.join(path.dirname(process.execPath), 'Pulsar-Vak.exe') }).openAtLogin) setAutoStart(true)
+
   const hidden = process.argv.includes(HIDDEN_ARG)
   createWindow(!hidden)
   tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }))
@@ -618,7 +633,7 @@ app.whenReady().then(() => {
   if (!globalShortcut.register(EMERGENCY, () => {
     showWindow()
     win?.webContents.send('emergency-reset')
-    if (Notification.isSupported()) new Notification({ title: 'PULSAR/VAK', body: "Remise des boutons d'usine en cours…", icon: iconPath() }).show()
+    if (Notification.isSupported()) new Notification({ title: 'MEOW/MOUSE', body: "Remise des boutons d'usine en cours…", icon: iconPath() }).show()
   })) console.warn(`Raccourci ${EMERGENCY} déjà pris par une autre application`)
   applyHotkeys()
 

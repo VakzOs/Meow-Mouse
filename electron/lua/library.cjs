@@ -1,4 +1,4 @@
-// Bibliothèque de scripts SCRIPT/VAK : plusieurs scripts par profil de la
+// Bibliothèque de scripts MEOW/SCRIPT : plusieurs scripts par profil de la
 // souris, un seul actif à la fois. Fichier scripts.json (version 2) ; le code
 // de chaque script est dans profil-<p>-<id>.lua.
 //

@@ -11,7 +11,7 @@ const TRIGGERS: { value: ZoomConfig['trigger']; label: string }[] = [
   { value: 'key', label: 'Raccourci clavier' },
 ]
 
-/** SCOPE/VAK : loupe à l'écran type Scope X (application de bureau). */
+/** MEOW/SCOPE : loupe à l'écran type Scope X (application de bureau). */
 export default function Zoom({ config, onChange }: { config: AutoConfig; onChange: (c: AutoConfig) => void }) {
   const z: ZoomConfig = { ...ZOOM_DEFAULT, ...config.zoom }
   const set = (patch: Partial<ZoomConfig>) => onChange({ ...config, zoom: { ...z, ...patch } })
@@ -58,7 +58,7 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
               Grossit le centre de l'écran par-dessus le jeu tant que tu maintiens le bouton choisi.
             </span>
           </span>
-          <input className="sw" type="checkbox" aria-label="Activer SCOPE/VAK" checked={z.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <input className="sw" type="checkbox" aria-label="Activer MEOW/SCOPE" checked={z.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
         </div>
         <div className="row">
           <span>Activation</span>
@@ -92,12 +92,12 @@ export default function Zoom({ config, onChange }: { config: AutoConfig; onChang
         <div className="row">
           <span>
             Seulement dans les jeux choisis
-            <Hint text="La loupe ne marche que dans les jeux où « Utiliser SCOPE/VAK dans ce jeu » est coché (section Jeux) : un clic droit ailleurs ne l'ouvre pas. Décoché : partout." />
+            <Hint text="La loupe ne marche que dans les jeux où « Utiliser MEOW/SCOPE dans ce jeu » est coché (section Jeux) : un clic droit ailleurs ne l'ouvre pas. Décoché : partout." />
             {z.onlyGames && (
               <span className="muted small" style={{ display: 'block' }}>
                 {chosen.length
                   ? chosen.join(', ')
-                  : 'Aucun jeu choisi : coche « Utiliser SCOPE/VAK dans ce jeu » dans la section Jeux.'}
+                  : 'Aucun jeu choisi : coche « Utiliser MEOW/SCOPE dans ce jeu » dans la section Jeux.'}
               </span>
             )}
           </span>

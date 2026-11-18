@@ -48,7 +48,7 @@ export default function NordicView({ view, section, busy, maxRate, apply }: { vi
     <section className="card w-560">
       <h2>Pas encore sur la X2 V2</h2>
       <p className="muted small" style={{ padding: '0 20px 16px', margin: 0 }}>
-        Pour l'instant, PULSAR/VAK règle les DPI, le polling, le capteur, les boutons, le témoin DPI, les macros, le debounce et la veille de la X2 V2.
+        Pour l'instant, MEOW/MOUSE règle les DPI, le polling, le capteur, les boutons, le témoin DPI, les macros, le debounce et la veille de la X2 V2.
       </p>
     </section>
   )
@@ -550,7 +550,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
           <div className="row">
             <span>
               Debounce
-              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans TEST/VAK)." />
+              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans MEOW/TEST)." />
             </span>
             <div className="inline">
               <Range

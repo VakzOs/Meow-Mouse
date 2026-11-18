@@ -1,6 +1,6 @@
 // Firmware : version du dongle (descripteur USB bcdDevice, visible sous Windows
 // dans l'identifiant matériel « REV_xxxx ») et ouverture de Pulsar Fusion2,
-// l'outil officiel qui fait les mises à jour. PULSAR/VAK ne flashe jamais rien.
+// l'outil officiel qui fait les mises à jour. MEOW/MOUSE ne flashe jamais rien.
 const { execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')

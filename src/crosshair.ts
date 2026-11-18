@@ -1,11 +1,11 @@
-// CROSS/VAK : dessin du réticule (SVG), partagé par l'aperçu de la page et la
+// MEOW/CROSS : dessin du réticule (SVG), partagé par l'aperçu de la page et la
 // fenêtre affichée par-dessus le jeu (crosshair.html).
 
 export type CrossStyle = 'cross' | 'cross-dot' | 'dot' | 'circle' | 'circle-dot' | 't' | 'none'
 
 export interface CrossConfig {
   enabled: boolean
-  /** Seulement dans les jeux où CROSS/VAK est coché (section Jeux). */
+  /** Seulement dans les jeux où MEOW/CROSS est coché (section Jeux). */
   onlyGames: boolean
   style: CrossStyle
   color: string

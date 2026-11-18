@@ -39,7 +39,7 @@ const OSD_HTML = `<!doctype html>
     const bat = p.kind === 'battery'
     const script = p.kind === 'script'
     const el = $('p')
-    $('logo').style.fill = script ? '#3ecf6e' : '#8fa9ff' // SCRIPT/VAK : slash vert
+    $('logo').style.fill = script ? '#3ecf6e' : '#8fa9ff' // MEOW/SCRIPT : slash vert
     $('dot').hidden = !(dpi && p.color)
     if (dpi && p.color) $('dot').style.background = p.color
     $('batt').classList.toggle('on', bat)

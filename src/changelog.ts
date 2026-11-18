@@ -8,6 +8,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.0',
+    items: [
+      'L’appli s’appelle MEOW/MOUSE. Les outils deviennent MEOW/SCRIPT, MEOW/SCOPE, MEOW/CROSS et MEOW/TEST. Tes réglages, profils, scripts et sauvegardes sont conservés.',
+      'Nouveau menu Réglages : chaque outil peut être coupé. Il disparaît alors du menu et ne fait plus rien (loupe, réticule, scripts et leurs raccourcis), sans perdre ses réglages.',
+    ],
+  },
+  {
+    version: '0.34.0',
+    items: [
+      'Souris ATK (Blazing Sky…) : reconnues et lues (modèle, batterie, firmware, réglages), en lecture seule. L’écriture des réglages viendra modèle par modèle, une fois le format vérifié sur la vraie souris.',
+    ],
+  },
+  {
     version: '0.33.5',
     items: [
       'X2 V2 : batterie comme pour la F01, avec le pourcentage donné par la souris. Le calcul d’après la tension et son lissage inventaient une courbe (57 % après une heure, 57 → 59 % au débranchement) : abandonnés. Seuls les petits tremblements à contre-sens sont ignorés.',

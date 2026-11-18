@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addWheel, axisMax, buildReport, emptyWheel, minSpeedCm, statsFromStamps } from './testerReport'
 
-describe('TEST/VAK', () => {
+describe('MEOW/TEST', () => {
   it('repère un cran isolé à contresens (molette usée)', () => {
     let w = emptyWheel()
     for (const t of [0, 20, 40, 60]) w = addWheel(w, t, 1) // 4 crans vers le bas

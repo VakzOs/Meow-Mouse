@@ -1,4 +1,4 @@
-# Pulsar-Vak
+# Meow-Mouse
 
 Logiciel de configuration alternatif pour la souris **Pulsar Feinmann F01**,
 dans le navigateur (WebHID) : rien à installer, marche dans Chrome ou Edge sous Windows.
@@ -43,7 +43,7 @@ clavier (délais réels ou durée d'appui / intervalle fixes), édition des
 bouton en 3 modes : N fois, tant que le bouton est appuyé, jusqu'au prochain
 appui.
 
-**Application Windows** (Electron) : installateur `Pulsar-Vak-Setup-x.y.z.exe`
+**Application Windows** (Electron) : installateur `Meow-Mouse-Setup-x.y.z.exe`
 construit sur le PC par `construire-windows.bat` (workflow GitHub Actions
 disponible en lancement manuel). La
 souris est connectée automatiquement, sans sélecteur. Fermer la fenêtre laisse
@@ -62,7 +62,7 @@ retard ajouté, même à 8000 Hz). Le crochet souris global n'est installé que
 pour bloquer (bouton d'un script, molette pendant la loupe). En jeu, la
 batterie est relue toutes les 10 s.
 
-**SCRIPT/VAK — scripts Lua compatibles Logitech** (application seulement) :
+**MEOW/SCRIPT — scripts Lua compatibles Logitech** (application seulement) :
 plusieurs scripts par profil de la souris (un seul actif), lancé quand ce
 profil devient actif, comme les profils G HUB. Changement à la volée par
 raccourcis globaux (un par script, « script suivant », « activer /
@@ -117,7 +117,7 @@ palier DPI change (événement envoyé par le dongle, `src/fusion/events.ts`) ou
 que le profil change (jeu, zone de notification). Désactivable dans « Jeux »
 ou le menu de la zone de notification. Invisible en plein écran exclusif.
 
-**SCOPE/VAK** (application) : loupe type Scope X. Tant qu'on maintient un
+**MEOW/SCOPE** (application) : loupe type Scope X. Tant qu'on maintient un
 bouton (clic droit par défaut, ou molette, latéraux, raccourci clavier ; mode
 maintenir ou basculer), le centre de l'écran principal est grossi (×1,5 à ×8,
 rond ou carré, 120 à 800 px, contour rouge) par-dessus le jeu. Deux moteurs :
@@ -126,17 +126,17 @@ l'assistant C# (`input-helper.cs`, `PvMag`), mise à jour à chaque
 rafraîchissement de l'écran et ouverte directement par son crochet souris
 (latence minimale) ; **Capture** (secours) = capture de l'écran recadrée dans
 une fenêtre exclue de la capture, 30 à 165 images/s (`electron/zoom.cjs`,
-`zoom.html`). Par défaut seulement dans les jeux où « Utiliser SCOPE/VAK dans
+`zoom.html`). Par défaut seulement dans les jeux où « Utiliser MEOW/SCOPE dans
 ce jeu » est coché (section Jeux, interrupteur rouge par jeu). Plein écran fenêtré uniquement ; certains anti-triches ou tournois
 interdisent les loupes.
 
-**CROSS/VAK** (application) : réticule au centre de l'écran principal, type
+**MEOW/CROSS** (application) : réticule au centre de l'écran principal, type
 Crosshair X : croix, croix + point, T, point, cercle, cercle + point ;
 couleur, longueur, épaisseur, écart, point, opacité, liseré noir ; aperçu en
 direct. Activable jeu par jeu (interrupteur jaune dans Jeux). Fenêtre
 transparente (`electron/crosshair.cjs`, page `crosshair.html`, dessin commun
-`src/crosshair.ts`), exclue de la loupe SCOPE/VAK et affichée au-dessus d'elle.
-SCOPE/VAK : la molette change le grossissement pendant la loupe (option).
+`src/crosshair.ts`), exclue de la loupe MEOW/SCOPE et affichée au-dessus d'elle.
+MEOW/SCOPE : la molette change le grossissement pendant la loupe (option).
 
 **Historique de la batterie** (section Énergie) : niveau sur 24 h ou 7 jours,
 périodes de charge en bandes grises, survol avec infobulle (`src/batteryHistory.ts`).
@@ -154,7 +154,7 @@ appli est signalée. Désactivables aussi depuis la zone de notification.
 profils en haut, thème clair ou sombre (mémorisé), polices Archivo et
 JetBrains Mono embarquées (le fichier autonome marche hors ligne).
 
-**TEST/VAK — testeur de souris** (onglet dédié, sans connexion) : appuis et
+**MEOW/TEST — testeur de souris** (onglet dédié, sans connexion) : appuis et
 durée des 5 boutons, doubles-clics parasites (seuil réglable, 10 ms par
 défaut), debounce conseillé ; molette avec détection des crans à contresens ;
 **mesure précise** de la fréquence (souris capturée 5 s en mouvement brut,
@@ -175,10 +175,10 @@ Deux protocoles, choisis automatiquement :
 ## Utiliser
 
 - **Fichier autonome** : `npm run build:single`, puis ouvrir
-  `dist-single/pulsar-vak.html` dans Chrome ou Edge (double-clic).
+  `dist-single/meow-mouse.html` dans Chrome ou Edge (double-clic).
 - **Application Windows** : sur le PC, double-clic sur `construire-windows.bat`
   (Node.js LTS et Git requis) : met à jour le code, puis crée
-  `release\Pulsar-Vak-Setup-x.y.z.exe`. `npm ci` n'est relancé que si les
+  `release\Meow-Mouse-Setup-x.y.z.exe`. `npm ci` n'est relancé que si les
   dépendances de `package-lock.json` ont changé (sinon Electron serait retéléchargé à chaque
   fois). Les avertissements « deprecated » (glob, inflight, rimraf, boolean)
   viennent d'electron-builder : outils de construction, absents de l'appli.

@@ -1,7 +1,7 @@
 {
   "name": "pulsar-vak",
   "private": true,
-  "version": "0.33.5",
+  "version": "0.35.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,9 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "build:single": "vite build -c vite.single.config.ts && node -e \"require('fs').renameSync('dist-single/index.html','dist-single/pulsar-vak.html')\"",
+    "build:single": "vite build -c vite.single.config.ts && node -e \"require('fs').renameSync('dist-single/index.html','dist-single/meow-mouse.html')\"",
     "app": "npm run build && electron .",
-    "dist:win": "npm run build && node tools/build-info.cjs && electron-builder --win nsis --x64 --publish never"
+    "dist:win": "npm run build && node tools/build-info.cjs && electron-builder --win nsis --x64 --publish never && node tools/build-info.cjs --ancien-nom"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
@@ -35,7 +35,7 @@
   "main": "electron/main.cjs",
   "build": {
     "appId": "fr.vakzos.pulsarvak",
-    "productName": "Pulsar-Vak",
+    "productName": "Meow-Mouse",
     "files": [
       "dist/**",
       "electron/**",
@@ -49,14 +49,14 @@
         "nsis"
       ],
       "icon": "electron/icon.png",
-      "artifactName": "Pulsar-Vak-Setup-${version}.exe"
+      "artifactName": "Meow-Mouse-Setup-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "PULSAR∕VAK"
+      "shortcutName": "MEOW∕MOUSE"
     },
     "electronLanguages": [
       "fr",

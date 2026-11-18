@@ -187,7 +187,7 @@ function createEngine(host) {
     const name = lua.lua_tojsstring(L, 1)
     if (!warned.has(name)) {
       warned.add(name)
-      host.warn(`${name} n'est pas géré par Pulsar-Vak (ignoré).`)
+      host.warn(`${name} n'est pas géré par Meow-Mouse (ignoré).`)
     }
     return 0
   })

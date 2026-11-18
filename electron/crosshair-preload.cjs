@@ -1,4 +1,4 @@
-// Pont de la fenêtre du réticule CROSS/VAK (voir crosshair.cjs).
+// Pont de la fenêtre du réticule MEOW/CROSS (voir crosshair.cjs).
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('crossApi', {

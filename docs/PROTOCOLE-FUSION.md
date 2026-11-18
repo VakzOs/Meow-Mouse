@@ -88,12 +88,12 @@ L'octet 6 porte le **numéro de macro** (1…), pas le profil.
 
 | Commande | Rôle | Détails |
 |---|---|---|
-| `06/04/02` | réinitialise la macro n (avant réécriture) ; Pulsar-Vak s'en sert aussi pour **supprimer** (hypothèse, vérifiée par relecture de la liste ; repli : longueur 0) | sans données |
+| `06/04/02` | réinitialise la macro n (avant réécriture) ; Meow-Mouse s'en sert aussi pour **supprimer** (hypothèse, vérifiée par relecture de la liste ; repli : longueur 0) | sans données |
 | `06/03/06` | longueur totale du flux | `[7..8]` = longueur **big-endian** |
 | `06/06/<6+n>` | bloc de données | `[7..8]` = position big-endian, `[9..11]` = 0, données à partir de `[12]`, n ≤ 50 |
 | `06/05/3a` | nom | `[9..10]` = longueur en octets (big-endian), texte UTF-16LE à partir de `[12]` |
 | `06/85/3a` | relecture du nom | données `[00 00 00 08]` (longueur) |
-| `06/82/38` (profil 0) | nombre de macros | `[6]` = nombre de macros ; les octets suivants sont des **restes de la réponse précédente** (pas une liste de numéros). Pulsar-Vak interroge donc la longueur (`06/83/06`) de chaque emplacement 1 à 8 ; **un emplacement vide ne répond pas** (délai court de 250 ms, puis considéré vide). |
+| `06/82/38` (profil 0) | nombre de macros | `[6]` = nombre de macros ; les octets suivants sont des **restes de la réponse précédente** (pas une liste de numéros). Meow-Mouse interroge donc la longueur (`06/83/06`) de chaque emplacement 1 à 8 ; **un emplacement vide ne répond pas** (délai court de 250 ms, puis considéré vide). |
 
 Les réponses de la catégorie 06 arrivent **immédiatement** (le dongle stocke, pas d'aller-retour radio).
 

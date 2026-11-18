@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { CROSS_BOX, cleanCross, crosshairSvg, imageLayout, patchImage, renameImagePrefs, selectImage } from './crosshair'
 
-describe('CROSS/VAK', () => {
+describe('MEOW/CROSS', () => {
   it('dessine une croix avec point : 4 branches + le point', () => {
     const svg = crosshairSvg({ style: 'cross-dot', size: 8, thickness: 2, gap: 4, dot: 2 })
     expect(svg.match(/<rect/g)).toHaveLength(5)
@@ -22,7 +22,7 @@ describe('CROSS/VAK', () => {
   })
 })
 
-describe('CROSS/VAK : images', () => {
+describe('MEOW/CROSS : images', () => {
   const req = createRequire(import.meta.url)
   const { cleanCrossLoose } = req('../electron/crosshair.cjs')
   const { sniff, workshopId } = req('../electron/cross-images.cjs')
@@ -58,7 +58,7 @@ describe('CROSS/VAK : images', () => {
   })
 })
 
-describe('CROSS/VAK : réglage mémorisé par image', () => {
+describe('MEOW/CROSS : réglage mémorisé par image', () => {
   it('chaque image garde son point de visée et sa taille', () => {
     let c = cleanCross({ image: 'a.png' })
     c = cleanCross({ ...c, ...patchImage(c, { imageAx: 120, imageAy: 300 }) })

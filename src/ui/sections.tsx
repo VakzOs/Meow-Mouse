@@ -176,7 +176,7 @@ export function Performance({ mouse, snap, ro, busy, apply }: SectionProps) {
           <div className="row">
             <label htmlFor="deb" className="grow">
               Debounce
-              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans TEST/VAK)." />
+              <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans MEOW/TEST)." />
             </label>
             <Range
               id="deb"
