@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { isNordicModel } from '../model'
-import { atkModel, atkOtherChip, decodeAtkStage } from './atk'
+import { ATK_VERIFIED, atkModel, atkOtherChip, atkWritable, atkWrites, decodeAtkStage, encodeAtk3955Stage, isAtkWritable } from './atk'
+import { decode3955Stage, decodeConfig } from './decode'
+import { PulsarMouse } from './device'
+import { MockX2V2 } from './mock'
 import { blockChecksum } from './frame'
 
 const stage = (x: number, y: number, flags: number) => {
@@ -41,5 +44,54 @@ describe('souris ATK (protocole Compx)', () => {
     expect(atkOtherChip({ vendorId: 0x373b, collections: [{ usagePage: 1 }, { usagePage: 0xff05 }] })).toBe('BitMouse ou Evision')
     expect(atkOtherChip({ vendorId: 0x373b, collections: [{ usagePage: 0xff04 }] })).toBeNull()
     expect(atkOtherChip({ vendorId: 0x3554, collections: [{ usagePage: 0xff05 }] })).toBeNull()
+  })
+
+  describe('écriture verrouillée (Ghost Ultimate +, PAW3955 Master)', () => {
+    const ghost = atkModel(0x373b, 1, 49)
+    const cur = { maxRate: 8000, count: 4, active: 0 }
+
+    it('reste fermée tant qu’aucun modèle n’est vérifié sur une vraie souris', () => {
+      expect(ATK_VERIFIED.size).toBe(0)
+      expect(atkWritable(ghost, 1, 49, false)).toBe(false)
+    })
+
+    it('encode les paliers comme le pilote ATK et la F01 les relit', () => {
+      expect(encodeAtk3955Stage(800)).toEqual([0x1f, 0x03, 0x1f, 0x03, 0x00, 0x11])
+      for (const d of [50, 800, 39950, 40000, 50000]) expect(decode3955Stage(encodeAtk3955Stage(d))).toEqual({ x: d, y: d, valid: true })
+      expect(encodeAtk3955Stage(40000)[4]).toBe(0x11)
+      expect(() => encodeAtk3955Stage(30)).toThrow()
+      expect(() => encodeAtk3955Stage(50050)).toThrow()
+      expect(() => encodeAtk3955Stage(825)).toThrow(/pas de 50/)
+    })
+
+    it('n’écrit que la table 3955 et les réglages communs', () => {
+      const w = atkWrites({ stages: [800, 1600], active: 1, reportRate: 8000, debounce: 2, motionSync: true }, cur)
+      expect(w.every((x) => isAtkWritable(x.addr, x.bytes.length))).toBe(true)
+      expect(w.filter((x) => x.addr >= 6912).map((x) => x.addr)).toEqual([6912, 6918])
+      expect(w).toContainEqual({ addr: 2, bytes: [2, 0x53] })
+      expect(w).toContainEqual({ addr: 4, bytes: [1, 0x54] })
+      // Moins de paliers qu'avant : le palier actif est ramené dans la liste.
+      expect(atkWrites({ stages: [800] }, { ...cur, active: 3 })).toContainEqual({ addr: 4, bytes: [0, 0x55] })
+      expect(() => atkWrites({ lod: 1 }, cur)).toThrow(/pas encore géré/)
+      expect(() => atkWrites({ buttons: [] }, cur)).toThrow(/pas encore géré/)
+      expect(() => atkWrites({ stages: [800], active: 1 }, cur)).toThrow(/Palier actif/)
+      expect(isAtkWritable(0x0c, 4)).toBe(false) // paliers « classiques » (X2 V2)
+      expect(isAtkWritable(0x60, 4)).toBe(false) // boutons
+      expect(isAtkWritable(6912 + 48, 1)).toBe(false)
+    })
+
+    it('le transport écrit puis relit, et refuse le reste', async () => {
+      const mock = new MockX2V2()
+      const m = new PulsarMouse(mock)
+      await m.open()
+      await expect(m.writeFlash(6912, encodeAtk3955Stage(800))).rejects.toThrow(/lecture seule/)
+      m.allowAtkWrites = true
+      await expect(m.writeFlash(0x60, [1, 1, 0, 0x53])).rejects.toThrow(/refusée/)
+      for (const w of atkWrites({ stages: [800, 40000], active: 1 }, cur)) await m.writeFlash(w.addr, w.bytes)
+      const c = decodeConfig(await m.readConfigImage(), 5, 'PAW3955MASTER')
+      expect(c.nordicDpi).toBe(false)
+      expect(c.dpis.slice(0, 2).map((d) => d.x)).toEqual([800, 40000])
+      expect(c.currentDpi.value).toBe(1)
+    })
   })
 })

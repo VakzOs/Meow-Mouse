@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.2',
+    items: [
+      'Souris ATK à capteur PAW3955 Master (Ghost Ultimate +…) : l’écriture des DPI, du polling, du debounce et des réglages du capteur est prête, mais reste verrouillée tant qu’elle n’a pas été vérifiée sur la vraie souris. Rien ne change à l’usage pour l’instant.',
+    ],
+  },
+  {
     version: '0.35.1',
     items: [
       'Souris ATK : le modèle et le capteur sont reconnus (139 modèles, dont les Ghost), et les DPI sont décodés selon le capteur. Toujours en lecture seule.',

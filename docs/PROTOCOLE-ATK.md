@@ -62,9 +62,26 @@ dynamique à 6960, délai de molette à 227.
 
 Implémentation et tests : `src/protocol/atk.ts`, `src/protocol/atk.test.ts`.
 
+## Écriture : prête, verrouillée 🧪
+
+Pour les ATK à capteur PAW3955 Master (Ghost Ultimate + : CID 1, MID 49),
+`src/protocol/atk.ts` sait écrire, sur la page Performance seulement :
+
+- les paliers DPI dans la table à 6912 (1 à 8 paliers, 50 à 50 000 par pas de 50),
+  encodés comme le pilote ATK : `valeur − 1` sur 16 bits, ou `valeur / 2 − 1`
+  avec le drapeau `0x11` à partir de 40 000 ;
+- le nombre de paliers (2), le palier actif (4), le polling (0), le debounce (169),
+  Motion Sync (171), l'angle snapping (175) et le ripple (177).
+
+Tout le reste (LOD, veille, boutons, macros, éclairage) est refusé par le
+transport. **Aucun modèle n'est ouvert** : `ATK_VERIFIED` est vide. Pour ouvrir
+un modèle, comparer d'abord une lecture réelle avec ATK Hub, puis y ajouter son
+« CID,MID ». Chaque écriture est relue et vérifiée, comme pour la X2 V2.
+
 ## Reste à faire, souris en main 🧪
 
 1. Vérifier CID, MID et valeurs lues contre ATK Hub.
-2. Écrire les réglages : le format de palier de la X2 V2 (`nordic.ts`) ne
-   convient pas au PAW3950 Ultra (pas de 10, plage haute).
-3. Les 8 paliers et les boutons au-delà de 5 ne sont pas encore affichés à part.
+2. Ouvrir l'écriture de la Ghost Ultimate + (`ATK_VERIFIED`), puis vérifier la
+   plage du debounce et le LOD (codé `1/2/3` → `2/3/1` dans le pilote ATK).
+3. PAW3950 Ultra : écriture à faire (pas de 10, plage haute).
+4. Les 8 paliers et les boutons au-delà de 5 ne sont pas encore affichés à part.
