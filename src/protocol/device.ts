@@ -8,6 +8,7 @@ import {
   REPORT_ID,
   VENDOR_IDS,
 } from './constants'
+import { isAtkWritable } from './atk'
 import { buildFrame, isValidFrame, toHex, type FrameFields } from './frame'
 import { NORDIC_BUTTONS, NORDIC_BUTTON_BASE, isNordicWritable, nordicMacroHeader, nordicMacroRanges } from './nordic'
 
@@ -81,6 +82,8 @@ export class PulsarMouse {
   retries = 5
   /** Écriture des réglages « Nordic » permise (souris reconnue, format vérifié). */
   allowNordicWrites = false
+  /** Écriture des réglages d'une ATK vérifiée permise (voir atk.ts). */
+  allowAtkWrites = false
   /** Pas de trace dans le journal (lectures périodiques de la batterie). */
   quiet = false
   /** Rapport spontané de la souris (0x0A : palier DPI ou profil changé sur la souris). */
@@ -125,8 +128,8 @@ export class PulsarMouse {
     if (fields.cmd === Cmd.ClearSetting) throw new ProtocolError('Effacement des réglages interdit')
     if (fields.cmd === Cmd.WriteFlashData) {
       const len = fields.data?.length ?? 0
-      if (!this.allowNordicWrites) throw new ProtocolError('Écriture désactivée pour cette souris (lecture seule)')
-      if (!isNordicWritable(fields.addr ?? 0, len)) throw new ProtocolError(`Écriture refusée à l'adresse 0x${(fields.addr ?? 0).toString(16)} (${len} octets)`)
+      if (!this.allowNordicWrites && !this.allowAtkWrites) throw new ProtocolError('Écriture désactivée pour cette souris (lecture seule)')
+      if (!(this.allowNordicWrites ? isNordicWritable : isAtkWritable)(fields.addr ?? 0, len)) throw new ProtocolError(`Écriture refusée à l'adresse 0x${(fields.addr ?? 0).toString(16)} (${len} octets)`)
     }
     const frame = buildFrame(fields)
     const match = (r: Uint8Array) => {

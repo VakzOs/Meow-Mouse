@@ -4,6 +4,7 @@
 
 import { ATK_MODELS } from './atkModels'
 import { blockChecksum } from './frame'
+import { NordicAddr, nordicWrites, type FlashWrite, type NordicPatch } from './nordic'
 
 export const ATK_VENDOR_ID = 0x373b
 
@@ -53,4 +54,67 @@ export function atkOtherChip(device: { vendorId: number; collections: readonly {
   if (device.vendorId !== ATK_VENDOR_ID) return null
   const page = device.collections.map((c) => c.usagePage ?? 0).find((p) => p in OTHER_CHIPS)
   return page === undefined ? null : OTHER_CHIPS[page]
+}
+
+// ── Écriture (verrouillée) ─────────────────────────────────────────────────
+// Prête pour les ATK à capteur PAW3955 Master (Ghost Ultimate +, Ghost EXTREME +…),
+// dont les paliers sont dans la table à 6912, comme la F01. Encodages repris du
+// pilote ATK Hub. Aucun modèle n'est ouvert tant qu'une lecture réelle n'a pas été
+// comparée à ATK Hub : ajouter alors son « CID,MID » ci-dessous.
+
+/** Modèles ATK dont l'écriture a été vérifiée sur une vraie souris. Vide = tout est verrouillé. */
+export const ATK_VERIFIED: ReadonlySet<string> = new Set<string>()
+
+// ponytail: pas de 50 comme l'interface de la X2 V2 ; le pilote ATK accepte un pas de 1
+// (pair au-delà de 40 000). À affiner si le besoin se présente.
+export const ATK_3955_LIMITS = { min: 50, max: 50000, step: 50, stages: 8 }
+const ATK_3955_BASE = 6912
+const ATK_3955_SIZE = 6
+
+/** Écriture possible : modèle vérifié, capteur 3955 Master, et table 3955 bien lue (pas le format « classique »). */
+export const atkWritable = (m: AtkModel | null, cid: number, mid: number, nordicDpi: boolean) =>
+  !!m && m.sensor === 'PAW3955MASTER' && !nordicDpi && ATK_VERIFIED.has(`${cid},${mid}`)
+
+/** Palier de la table 3955, comme le pilote ATK : valeur − 1 sur 16 bits, ou moitié − 1 avec le drapeau « doublé » dès 40 000. */
+export function encodeAtk3955Stage(dpi: number): number[] {
+  const { min, max, step } = ATK_3955_LIMITS
+  if (!Number.isInteger(dpi) || dpi < min || dpi > max || dpi % step) throw new Error(`DPI ${dpi} impossible : de ${min} à ${max} par pas de ${step}.`)
+  const double = dpi >= 40000
+  const raw = (double ? dpi / 2 : dpi) - 1
+  const b = [raw & 0xff, raw >> 8, raw & 0xff, raw >> 8, double ? 0x11 : 0, 0]
+  b[5] = blockChecksum(b)
+  return b
+}
+
+/** Seuls réglages écrits sur une ATK : mêmes adresses et encodages que la X2 V2 d'après le pilote ATK. */
+const ATK_PATCH_KEYS = ['reportRate', 'stages', 'active', 'debounce', 'motionSync', 'angleSnap', 'ripple']
+const ATK_PAIRS = [NordicAddr.ReportRate, NordicAddr.StageCount, NordicAddr.ActiveStage, NordicAddr.Debounce, NordicAddr.MotionSync, NordicAddr.AngleSnap, NordicAddr.Ripple]
+
+/** Garde du transport : paires de réglages ci-dessus et table 3955, rien d'autre. */
+export function isAtkWritable(addr: number, len: number): boolean {
+  const ok = (a: number) => ATK_PAIRS.some((p) => a === p || a === p + 1) || (a >= ATK_3955_BASE && a < ATK_3955_BASE + ATK_3955_SIZE * ATK_3955_LIMITS.stages)
+  for (let i = 0; i < len; i++) if (!ok(addr + i)) return false
+  return len > 0
+}
+
+/** Écritures d'un changement de réglages sur une ATK 3955 Master (validées, rien n'est envoyé si une valeur est refusée). */
+export function atkWrites(p: NordicPatch, cur: { maxRate: number; count: number; active: number }): FlashWrite[] {
+  const other = Object.keys(p).find((k) => !ATK_PATCH_KEYS.includes(k))
+  if (other) throw new Error(`Réglage « ${other} » pas encore géré sur cette souris.`)
+  const { stages, active, ...rest } = p
+  const out = nordicWrites(rest, { maxRate: cur.maxRate, count: cur.count, active: 0 })
+  const pair = (addr: number, v: number) => out.push({ addr, bytes: [v, (0x55 - v) & 0xff] })
+  let count = cur.count
+  if (stages !== undefined) {
+    if (stages.length < 1 || stages.length > ATK_3955_LIMITS.stages) throw new Error(`De 1 à ${ATK_3955_LIMITS.stages} paliers DPI.`)
+    const blocks = stages.map(encodeAtk3955Stage)
+    count = stages.length
+    pair(NordicAddr.StageCount, count)
+    blocks.forEach((bytes, i) => out.push({ addr: ATK_3955_BASE + ATK_3955_SIZE * i, bytes }))
+  }
+  if (active !== undefined) {
+    if (!Number.isInteger(active) || active < 0 || active >= count) throw new Error(`Palier actif : de 1 à ${count}.`)
+    pair(NordicAddr.ActiveStage, active)
+  } else if (cur.active >= count) pair(NordicAddr.ActiveStage, count - 1)
+  return out
 }

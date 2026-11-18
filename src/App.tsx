@@ -6,7 +6,7 @@ import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
 import { fromBibimbap, fromFusion, isNordicModel, type BibimbapData, type MouseView } from './model'
 import { NordicAddr, nordicWrites, type NordicPatch } from './protocol/nordic'
-import { atkModel, atkOtherChip } from './protocol/atk'
+import { atkModel, atkOtherChip, atkWritable, atkWrites, type AtkModel } from './protocol/atk'
 import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
@@ -44,8 +44,10 @@ interface BibimbapLink {
   info: DeviceInfo
   device: HidLike
   demo: boolean
-  /** Souris « Nordic » reconnue (X2 V2) : réglages modifiables. */
+  /** Souris « Nordic » reconnue (X2 V2) ou ATK vérifiée : réglages modifiables. */
   writable: boolean
+  /** Souris ATK reconnue : écritures au format ATK (atk.ts). */
+  atk?: AtkModel | null
 }
 
 interface LogLine {
@@ -414,7 +416,8 @@ export default function App() {
       const atk = atkModel(device.vendorId, info.cid, info.mid)
       const config = decodeConfig(flash, 5, atk?.sensor)
       // Écriture possible seulement sur une souris « Nordic » reconnue (X2 V2), format DPI vérifié.
-      b.writable = config.nordicDpi && isNordicModel(info.mid, device.vendorId)
+      b.atk = atk
+      b.writable = (config.nordicDpi && isNordicModel(info.mid, device.vendorId)) || atkWritable(atk, info.cid, info.mid, config.nordicDpi)
       const view = fromBibimbap(
         {
           info, firmware, dongle, profile, battery, config, atk,
@@ -521,13 +524,13 @@ export default function App() {
     setWriting(true)
     setToast({ kind: 'busy', text: `Écriture : ${label}…` })
     try {
-      const count = cfg.maxDpiStage.valid ? cfg.maxDpiStage.value : 4
-      const writes = nordicWrites(patch, { maxRate: b.info.maxReportRate, count, active: cfg.currentDpi.valid ? cfg.currentDpi.value : 0 })
+      const count = cfg.maxDpiStage.valid ? cfg.maxDpiStage.value : b.atk ? 8 : 4
+      const writes = (b.atk ? atkWrites : nordicWrites)(patch, { maxRate: b.info.maxReportRate, count, active: cfg.currentDpi.valid ? cfg.currentDpi.value : 0 })
       // Le polling en dernier : son écriture fait redémarrer la liaison du dongle.
       const rate = writes.filter((w) => w.addr === NordicAddr.ReportRate)
       const others = writes.filter((w) => w.addr !== NordicAddr.ReportRate)
       let link = b
-      b.mouse.allowNordicWrites = true
+      b.mouse[b.atk ? 'allowAtkWrites' : 'allowNordicWrites'] = true
       try {
         if (!(await b.mouse.setOnline(1))) throw new Error('La souris est éteinte ou hors de portée.')
         for (const w of others) await b.mouse.writeFlash(w.addr, w.bytes)
@@ -536,7 +539,7 @@ export default function App() {
           await b.mouse.writeFlash(w.addr, w.bytes).catch((e) => addLog('info', `polling : ${e instanceof Error ? e.message : e} (liaison redémarrée)`))
         }
       } finally {
-        b.mouse.allowNordicWrites = false
+        b.mouse.allowNordicWrites = b.mouse.allowAtkWrites = false
       }
       if (rate.length) {
         setToast({ kind: 'busy', text: `${label} : le dongle redémarre…` })
@@ -1162,9 +1165,10 @@ export default function App() {
         )}
 
         {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? (
-          bibimbap?.writable ? (
+          // ATK : seule la page Performance est modifiable, le reste est affiché en lecture seule.
+          bibimbap?.writable && (!bibimbap.atk || section === 'perf') ? (
             <>
-              <NordicView view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
+              <NordicView atk={!!bibimbap.atk} view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
               {section === 'power' && !view!.demo && <BatteryChart history={nordicHistory} now={now} />}
             </>
           ) : (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop } from '../desktop'
+import { ATK_3955_LIMITS } from '../protocol/atk'
 import type { BibimbapData, MouseView } from '../model'
 import { CODE_TO_HID, MOD_BITS, hidKeyName } from '../fusion/protocol'
 import {
@@ -37,9 +38,9 @@ const fmtSleep = (s: number) => (s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 
  * Pulsar X2 V2 (souris « Nordic » sur le protocole Bibimbap) : réglages
  * modifiables. Chaque changement est écrit puis relu sur la souris.
  */
-export default function NordicView({ view, section, busy, maxRate, apply }: { view: MouseView; section: string; busy: boolean; maxRate: number; apply: Apply }) {
+export default function NordicView({ view, section, busy, maxRate, apply, atk = false }: { view: MouseView; section: string; busy: boolean; maxRate: number; apply: Apply; atk?: boolean }) {
   const c = (view.raw as BibimbapData).config
-  if (section === 'perf') return <Performance view={view} busy={busy} maxRate={maxRate} apply={apply} />
+  if (section === 'perf') return <Performance view={view} busy={busy} maxRate={maxRate} apply={apply} atk={atk} />
   if (section === 'power') return <Power c={c} busy={busy} apply={apply} />
   if (section === 'btns' && c.nordicButtons) return <Buttons current={c.nordicButtons} busy={busy} apply={apply} />
   if (section === 'led' && c.nordicLed) return <Lighting view={view} busy={busy} apply={apply} />
@@ -411,7 +412,9 @@ function ButtonRow({ label, current, disabled, onApply }: { label: string; curre
   )
 }
 
-function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: boolean; maxRate: number; apply: Apply }) {
+function Performance({ view, busy, maxRate, apply, atk }: { view: MouseView; busy: boolean; maxRate: number; apply: Apply; atk: boolean }) {
+  // ATK (capteur 3955 Master) : autres limites de DPI, et pas de LOD (codé autrement, pas encore géré).
+  const lim = atk ? ATK_3955_LIMITS : { min: NORDIC_DPI_MIN, max: NORDIC_DPI_MAX, step: NORDIC_DPI_STEP, stages: NORDIC_MAX_STAGES }
   const c = (view.raw as BibimbapData).config
   const real = view.dpi.stages.map((s) => s.x)
   const realActive = view.dpi.active ?? 0
@@ -423,7 +426,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
   }, [view.dpi])
 
   const dirty = active !== realActive || dpis.length !== real.length || dpis.some((d, i) => d !== real[i])
-  const invalid = dpis.find((d) => !Number.isInteger(d) || d < NORDIC_DPI_MIN || d > NORDIC_DPI_MAX || d % NORDIC_DPI_STEP)
+  const invalid = dpis.find((d) => !Number.isInteger(d) || d < lim.min || d > lim.max || d % lim.step)
   const onlyActive = dpis.length === real.length && dpis.every((d, i) => d === real[i])
   const applyDpis = () => (onlyActive ? apply('Palier actif', { active }) : apply('Paliers DPI', { stages: dpis, active }))
 
@@ -443,7 +446,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
             <Hint text="Sensibilité du capteur. Le bouton DPI de la souris passe d'un palier à l'autre ; le bouton radio choisit le palier actif." />
           </h2>
           <span className="small muted">
-            {NORDIC_DPI_MIN} – {NORDIC_DPI_MAX}, par pas de {NORDIC_DPI_STEP}
+            {lim.min} – {lim.max}, par pas de {lim.step}
           </span>
         </div>
         {dpis.map((d, i) => {
@@ -455,9 +458,9 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
               <input
                 className="num"
                 type="number"
-                min={NORDIC_DPI_MIN}
-                max={NORDIC_DPI_MAX}
-                step={NORDIC_DPI_STEP}
+                min={lim.min}
+                max={lim.max}
+                step={lim.step}
                 value={Number.isNaN(d) ? '' : d}
                 disabled={busy}
                 style={{ fontWeight: cur ? 600 : 400 }}
@@ -484,7 +487,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
         <div className="card-foot">
           {invalid !== undefined ? (
             <span className="small" style={{ color: 'var(--bad)' }}>
-              {Number.isNaN(invalid) ? 'Valeur manquante' : `${invalid} : entre ${NORDIC_DPI_MIN} et ${NORDIC_DPI_MAX}, par pas de ${NORDIC_DPI_STEP}`}
+              {Number.isNaN(invalid) ? 'Valeur manquante' : `${invalid} : entre ${lim.min} et ${lim.max}, par pas de ${lim.step}`}
             </span>
           ) : (
             <span className="small muted">Le bouton radio choisit le palier actif.</span>
@@ -492,10 +495,10 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
           <div className="inline">
             <button
               className="btn"
-              disabled={busy || dpis.length >= NORDIC_MAX_STAGES}
-              onClick={() => setDpis([...dpis, Math.min(NORDIC_DPI_MAX, (dpis.at(-1) ?? 800) * 2)])}
+              disabled={busy || dpis.length >= lim.stages}
+              onClick={() => setDpis([...dpis, Math.min(lim.max, (dpis.at(-1) ?? 800) * 2)])}
             >
-              + Palier{dpis.length >= NORDIC_MAX_STAGES ? ` (${NORDIC_MAX_STAGES} max)` : ''}
+              + Palier{dpis.length >= lim.stages ? ` (${lim.stages} max)` : ''}
             </button>
             <button className="btn" disabled={busy || !dirty || invalid !== undefined} onClick={() => void applyDpis()}>
               Appliquer les DPI
@@ -530,7 +533,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
 
         <section className="card">
           <h2>Capteur</h2>
-          <div className="row">
+          {!atk && <div className="row">
             <span>
               LOD
               <Hint text="Hauteur à partir de laquelle le capteur arrête de suivre quand tu soulèves la souris." />
@@ -546,7 +549,7 @@ function Performance({ view, busy, maxRate, apply }: { view: MouseView; busy: bo
               disabled={busy}
               onPick={(v) => void apply('LOD', { lod: v })}
             />
-          </div>
+          </div>}
           <div className="row">
             <span>
               Debounce
