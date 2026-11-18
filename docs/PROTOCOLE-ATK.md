@@ -1,0 +1,70 @@
+# Souris ATK (vendor ID `0x373B`)
+
+Reconstitué en lisant le pilote web officiel **ATK Hub**
+(`https://v3-hub.atk.store`, novembre 2026), dans un but d'interopérabilité.
+Aucun code d'ATK n'est copié dans ce dépôt.
+
+Statut : ✅ lu dans le code du pilote · 🧪 à confirmer sur une vraie souris.
+**Rien n'a encore été essayé sur une vraie ATK** : tout est en lecture seule.
+
+## Plusieurs puces, plusieurs protocoles
+
+ATK Hub pilote ses souris selon le fabricant de la puce. On le reconnaît à la
+page d'usage HID du canal de réglages. ✅
+
+| Puce | Page d'usage | Modèles dans le pilote | Géré ici |
+|---|---|---|---|
+| **Compx** | `0xFF04` | 214 (ATK, VXE, MAD, Dragonfly) | oui : c'est le protocole de [`PROTOCOLE.md`](PROTOCOLE.md) |
+| BitMouse | `0xFF05` | 97 | non |
+| Evision | `0xFF05` | 55 | non |
+| Holtek | `0xFF10` | 6 | non |
+| Hechi | `0xFFA0` | 3 | non |
+
+Un même nom commercial existe parfois sur deux puces. Les « Ghost » :
+
+| Modèle | Puce | USB | CID,MID | Capteur |
+|---|---|---|---|---|
+| ATK Ghost EXTREME | Compx | `373B:120D` | 1,23 | PAW3950 Ultra |
+| ATK Ghost Ultimate | Compx | `373B:120E` | 1,24 | PAW3950 Ultra |
+| ATK Ghost EXTREME + | Compx | `373B:128A` | 1,48 | PAW3955 Master |
+| ATK Ghost Ultimate + | Compx | `373B:128B` | 1,49 | PAW3955 Master |
+| ATK Ghost Ultimate | **BitMouse** | `373B:123A` | 1,3 | PAW3950 Ultra |
+
+Les USB ci-dessus sont ceux de la souris branchée par câble ; en sans-fil on
+voit le dongle, et c'est la poignée de main (`0x01`) qui donne CID et MID.
+La table complète des modèles Compx est dans `src/protocol/atkModels.ts`
+(139 modèles, clé « CID,MID »). Elle ne vaut que derrière le vendor ID
+`0x373B` : l'ATK X1 Ultimate 2.0 a le MID 10, comme la Pulsar X2 V2.
+
+## Compx : même carte mémoire que Bibimbap ✅
+
+Les commandes, les adresses et les types de boutons du pilote ATK sont ceux de
+`PROTOCOLE.md` : polling à 0 (`1/2/4/8/16/32/64`), nombre de paliers à 2,
+palier courant à 4, LOD à 10, paliers DPI à 12, couleurs à 44, boutons à
+96 + 4·i, debounce à 169, Motion Sync à 171, raccourcis à 256 + 32·i, macros à
+768 + 384·i, table du PAW3955 à 6912 + 6·i. En plus chez ATK : sensibilité
+dynamique à 6960, délai de molette à 227.
+
+### DPI : selon le capteur
+
+- **PAW3955 Master** : table à 6912, le format de la F01 (déjà décodé).
+- **Les autres** : 8 paliers de 4 octets à 12 + 4·i, `[x, y, drapeaux, checksum]`,
+  la somme des 4 octets vaut `0x55`. Drapeaux : bits 2-3 = poids forts de x,
+  bits 6-7 = poids forts de y, bit 0 / bit 4 = valeur doublée (x / y),
+  bit 1 / bit 5 = plage haute (x / y).
+
+| Capteur | Valeur du palier (brut sur 10 bits) |
+|---|---|
+| PAW3950 Ultra | plage basse : `(brut + 1) × 10` (10 à 10 000) ; plage haute : `brut × 50 + 10 050` ; doublée au-delà de 30 000 |
+| PAW3950, PAW3950 DM, PAW3395, PAW3395 Ultra | `(brut + 1) × 50`, doublée au-delà de 30 000 |
+| CORE26K | `(brut + 1) × 50`, ou `× 100` en plage haute |
+| PAW3311, PAW3315, PAW3395 SE, PAW3320 | table de correspondance du pilote, **non reprise** : DPI affichés faux |
+
+Implémentation et tests : `src/protocol/atk.ts`, `src/protocol/atk.test.ts`.
+
+## Reste à faire, souris en main 🧪
+
+1. Vérifier CID, MID et valeurs lues contre ATK Hub.
+2. Écrire les réglages : le format de palier de la X2 V2 (`nordic.ts`) ne
+   convient pas au PAW3950 Ultra (pas de 10, plage haute).
+3. Les 8 paliers et les boutons au-delà de 5 ne sont pas encore affichés à part.

@@ -6,6 +6,7 @@ import { MockFeinmannDongle } from './fusion/mock'
 import { FUSION_PRODUCT_IDS, FUSION_VENDOR_ID, setKeyboardLayout } from './fusion/protocol'
 import { fromBibimbap, fromFusion, isNordicModel, type BibimbapData, type MouseView } from './model'
 import { NordicAddr, nordicWrites, type NordicPatch } from './protocol/nordic'
+import { atkModel, atkOtherChip } from './protocol/atk'
 import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
@@ -410,12 +411,13 @@ export default function App() {
       const firmware = await mouse.firmwareVersion()
       const dongle = info.wired ? null : await mouse.dongleVersion()
       const profile = await mouse.currentProfile()
-      const config = decodeConfig(flash)
+      const atk = atkModel(device.vendorId, info.cid, info.mid)
+      const config = decodeConfig(flash, 5, atk?.sensor)
       // Écriture possible seulement sur une souris « Nordic » reconnue (X2 V2), format DPI vérifié.
-      b.writable = config.nordicDpi && isNordicModel(info.mid)
+      b.writable = config.nordicDpi && isNordicModel(info.mid, device.vendorId)
       const view = fromBibimbap(
         {
-          info, firmware, dongle, profile, battery, config,
+          info, firmware, dongle, profile, battery, config, atk,
           flashHex: {
             settings: toHex(flash.subarray(0, 256)),
             dpi3955: toHex(flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 48)),
@@ -595,6 +597,11 @@ export default function App() {
     }
     const b = devices.find(hasConfigChannel)
     if (b) return readBibimbap(b, false)
+    const chip = devices.map(atkOtherChip).find(Boolean)
+    if (chip) {
+      setError(`Cette souris ATK utilise une autre puce (${chip}) que celles que MEOW/MOUSE sait lire : son protocole n'est pas encore géré. Exporte le diagnostic (Journal HID) et envoie-le-moi.`)
+      return
+    }
     setError('Aucun canal de configuration reconnu sur cet appareil. Exporte le diagnostic (Journal HID) et envoie-le-moi.')
     setSection('log')
     setShowLog(true)

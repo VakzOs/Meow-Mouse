@@ -8,6 +8,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.1',
+    items: [
+      'Souris ATK : le modèle et le capteur sont reconnus (139 modèles, dont les Ghost), et les DPI sont décodés selon le capteur. Toujours en lecture seule.',
+      'Souris ATK d’une autre puce (BitMouse, Evision, Holtek, Hechi) : un message clair explique qu’elles ne sont pas encore gérées.',
+      'Sécurité : une ATK portant le même numéro de modèle que la X2 V2 n’est plus prise pour elle (aucune écriture possible).',
+    ],
+  },
+  {
     version: '0.35.0',
     items: [
       'L’appli s’appelle MEOW/MOUSE. Les outils deviennent MEOW/SCRIPT, MEOW/SCOPE, MEOW/CROSS et MEOW/TEST. Tes réglages, profils, scripts et sauvegardes sont conservés.',
