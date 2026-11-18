@@ -1,3 +1,4 @@
+import { decodeAtkStage } from './atk'
 import { Addr, KeyType, MouseButton } from './constants'
 import { blockChecksum } from './frame'
 import { NORDIC_BUTTONS, decodeNordicButton, decodeNordicMacro, type NordicBinding, type NordicMacro } from './nordic'
@@ -140,15 +141,18 @@ export interface MouseConfig {
   keys: KeyBinding[]
 }
 
-export function decodeConfig(flash: Uint8Array, keysCount = 5): MouseConfig {
+/** `atkSensor` : capteur d'une souris ATK reconnue (8 paliers, DPI selon le capteur, voir atk.ts). */
+export function decodeConfig(flash: Uint8Array, keysCount = 5, atkSensor?: string): MouseConfig {
   const dpis: DpiStage[] = []
   // Table du capteur 3955 (F01) ; vide (0xff) sur les souris « Nordic » comme
   // la X2 V2, dont les paliers sont dans les réglages à 0x0C.
   const nordic = !decode3955Stage(flash.subarray(Addr.Sensor3955Dpi, Addr.Sensor3955Dpi + 6)).valid &&
     decodeNordicStage(flash.subarray(NORDIC_DPI_BASE, NORDIC_DPI_BASE + 4)).valid
-  for (let i = 0; i < (nordic ? 4 : 8); i++) {
+  for (let i = 0; i < (nordic && atkSensor === undefined ? 4 : 8); i++) {
     const base = nordic ? NORDIC_DPI_BASE + 4 * i : Addr.Sensor3955Dpi + 6 * i
-    const s = nordic ? decodeNordicStage(flash.subarray(base, base + 4)) : decode3955Stage(flash.subarray(base, base + 6))
+    const s = nordic
+      ? (atkSensor !== undefined && decodeAtkStage(flash.subarray(base, base + 4), atkSensor)) || decodeNordicStage(flash.subarray(base, base + 4))
+      : decode3955Stage(flash.subarray(base, base + 6))
     dpis.push({ ...s, color: rgb(flash, Addr.DpiColor + 4 * i) })
   }
   const keys: KeyBinding[] = []

@@ -1,3 +1,4 @@
+import { ATK_VENDOR_ID, atkDpiKnown, type AtkModel } from './protocol/atk'
 import { FEINMANN_F01_MID } from './protocol/constants'
 import type { MouseConfig, Setting } from './protocol/decode'
 import type { Battery, DeviceInfo } from './protocol/device'
@@ -79,6 +80,8 @@ export interface BibimbapData {
   battery: Battery | null
   config: MouseConfig
   flashHex: { settings: string; dpi3955: string }
+  /** Souris ATK reconnue (poignée de main derrière le vendor ID ATK). */
+  atk?: AtkModel | null
 }
 
 /** Modèles « Bibimbap » identifiés (MID de la poignée de main). */
@@ -87,15 +90,20 @@ const KNOWN_MIDS: Record<number, string> = {
 }
 
 /** Souris dont l'appli sait écrire les réglages (format « Nordic » vérifié en réel). */
-export const isNordicModel = (mid: number) => mid === 10
+// Pas derrière un dongle ATK : l'ATK X1 Ultimate 2.0 a aussi le MID 10, avec un autre format de DPI.
+export const isNordicModel = (mid: number, vendorId: number) => mid === 10 && vendorId !== ATK_VENDOR_ID
 
 export function fromBibimbap(d: BibimbapData, productName: string, productId: number, demo: boolean): MouseView {
   const c = d.config
   const set = (s: Setting, f: (v: number) => string = String): Pick<Row, 'value' | 'muted'> =>
     s.valid ? { value: f(s.value) } : { value: 'non défini', muted: true }
   const warnings: string[] = []
-  const known = KNOWN_MIDS[d.info.mid]
-  if (d.info.mid !== FEINMANN_F01_MID && !known)
+  const known = d.atk ? `${d.atk.name} · ${d.atk.sensor}` : KNOWN_MIDS[d.info.mid]
+  if (d.atk)
+    warnings.push(
+      `Souris ATK : lecture seule pour l'instant, valeurs à comparer avec ATK Hub.${atkDpiKnown(d.atk.sensor) ? '' : ` Les DPI du capteur ${d.atk.sensor} ne sont pas encore décodés : ceux affichés sont faux.`}`,
+    )
+  else if (d.info.mid !== FEINMANN_F01_MID && !known)
     warnings.push(`Modèle MID ${d.info.mid} : ce n'est pas une F01 (MID ${FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.`)
   const stageCount = c.maxDpiStage.valid ? c.maxDpiStage.value : 8
   return {
@@ -104,7 +112,7 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
     productName,
     productId,
     identity: [
-      { label: 'Modèle', value: d.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : known ? `${known} (MID ${d.info.mid})` : `MID ${d.info.mid}` },
+      { label: 'Modèle', value: d.info.mid === FEINMANN_F01_MID ? 'Feinmann F01' : known ? `${known} (${d.atk ? `CID ${d.info.cid}, ` : ''}MID ${d.info.mid})` : `MID ${d.info.mid}` },
       { label: 'Via', value: productName },
       { label: 'Connexion', value: d.info.connectionLabel },
       { label: 'Firmware souris', value: d.firmware },
