@@ -18,7 +18,7 @@ const { ZoomOverlay, cleanZoom } = require('./zoom.cjs')
 const { CrossOverlay, cleanCrossLoose } = require('./crosshair.cjs')
 const crossImages = require('./cross-images.cjs')
 
-const VENDOR_IDS = [0x3710, 0x3554]
+const VENDOR_IDS = [0x3710, 0x3554, 0x373b]
 const DIST = path.join(__dirname, '..', 'dist')
 const HIDDEN_ARG = '--cache'
 

@@ -1,7 +1,8 @@
 // Constantes du protocole HID des souris Pulsar (famille « cMouse » de Bibimbap).
 // Voir docs/PROTOCOLE.md pour le détail.
 
-export const VENDOR_IDS = [0x3710, 0x3554] as const
+// 0x373b : ATK (même protocole ; lecture seule tant que le modèle n'est pas vérifié en réel).
+export const VENDOR_IDS = [0x3710, 0x3554, 0x373b] as const
 
 /** Report ID du canal de configuration (entrée et sortie). */
 export const REPORT_ID = 8

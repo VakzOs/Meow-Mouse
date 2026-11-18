@@ -8,6 +8,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.34.0',
+    items: [
+      'Souris ATK (Blazing Sky…) : reconnues et lues (modèle, batterie, firmware, réglages), en lecture seule. L’écriture des réglages viendra modèle par modèle, une fois le format vérifié sur la vraie souris.',
+    ],
+  },
+  {
     version: '0.33.5',
     items: [
       'X2 V2 : batterie comme pour la F01, avec le pourcentage donné par la souris. Le calcul d’après la tension et son lissage inventaient une courbe (57 % après une heure, 57 → 59 % au débranchement) : abandonnés. Seuls les petits tremblements à contre-sens sont ignorés.',
