@@ -15,7 +15,7 @@ import { stableLevel, type ShownBattery } from './protocol/nordicBattery'
 import { toHex } from './protocol/frame'
 import { addReading, chargeEta, etaFromRate, fastRate, formatEta, type ChargePoint } from './charge'
 import { addDischarge, dischargeRate, dischargeSpan, formatRemaining, type DischargePoint } from './discharge'
-import { desktop, profileFor, type AutoConfig, type FirmwareInfo, type UpdateState } from './desktop'
+import { TOOLS, desktop, profileFor, type AutoConfig, type ToolId, type FirmwareInfo, type UpdateState } from './desktop'
 import { hasEventChannel, parseDongleEvent } from './fusion/events'
 import { CHANGELOG, compareVersions, releasesSince, type Release } from './changelog'
 import { normalizeHotkeys } from './hotkeys'
@@ -53,7 +53,7 @@ interface LogLine {
   msg: string
 }
 
-type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'zoom' | 'cross' | 'scripts' | 'log' | 'tester'
+type Section = 'perf' | 'btns' | 'led' | 'power' | 'macros' | 'games' | 'zoom' | 'cross' | 'scripts' | 'log' | 'tester' | 'settings'
 
 const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'perf', label: 'Performance', icon: ICONS.perf, subtitle: 'DPI, polling rate et capteur.' },
@@ -63,19 +63,20 @@ const NAV: { id: Section; label: string; icon: string; subtitle: string }[] = [
   { id: 'macros', label: 'Macros', icon: ICONS.macros, subtitle: 'Suites de touches rejouées par un bouton.' },
   { id: 'games', label: 'Jeux', icon: ICONS.games, subtitle: 'Profil choisi automatiquement selon le jeu au premier plan.' },
   { id: 'log', label: 'Journal HID', icon: ICONS.log, subtitle: 'Échanges bruts avec la souris, pour le diagnostic.' },
-  { id: 'scripts', label: 'SCRIPT/VAK', icon: ICONS.scripts, subtitle: 'Scripts Lua compatibles Logitech : plusieurs par profil, changés à la volée.' },
-  { id: 'zoom', label: 'SCOPE/VAK', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
-  { id: 'cross', label: 'CROSS/VAK', icon: ICONS.cross, subtitle: 'Réticule : un viseur au centre de l’écran en jeu.' },
-  { id: 'tester', label: 'TEST/VAK', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
+  { id: 'scripts', label: 'MEOW/SCRIPT', icon: ICONS.scripts, subtitle: 'Scripts Lua compatibles Logitech : plusieurs par profil, changés à la volée.' },
+  { id: 'zoom', label: 'MEOW/SCOPE', icon: ICONS.zoom, subtitle: 'Loupe : grossit le centre de l’écran en jeu.' },
+  { id: 'cross', label: 'MEOW/CROSS', icon: ICONS.cross, subtitle: 'Réticule : un viseur au centre de l’écran en jeu.' },
+  { id: 'tester', label: 'MEOW/TEST', icon: ICONS.tester, subtitle: 'Boutons, molette, doubles-clics parasites et fréquence réelle. Aucune connexion nécessaire.' },
+  { id: 'settings', label: 'Réglages', icon: ICONS.settings, subtitle: 'Outils affichés et actifs dans l’appli.' },
 ]
-/** Couleur du slash de chaque outil : rouge pour SCOPE/VAK, jaune pour CROSS/VAK. */
+/** Couleur du slash de chaque outil : rouge pour MEOW/SCOPE, jaune pour MEOW/CROSS. */
 const SLASH: Record<string, string> = { SCOPE: 'slash-red', CROSS: 'slash-yellow', SCRIPT: 'slash-green', TEST: 'slash-blue' }
 
-/** Nom affiché d'un outil (« SCOPE/VAK », « CROSS/VAK ») : police du logo, slash coloré. */
+/** Nom affiché d'un outil (« MEOW/SCOPE », « MEOW/CROSS ») : police du logo, slash coloré. */
 function Label({ text }: { text: string }) {
   const i = text.indexOf('/')
   if (i < 0) return <>{text}</>
-  const slash = SLASH[text.slice(0, i)] ?? 'slash-red'
+  const slash = SLASH[text.slice(i + 1)] ?? 'slash-red'
   // Même police que le titre et le logo (Archivo grasse, élargie).
   return (
     <span className="logo">
@@ -159,6 +160,8 @@ const store = {
 }
 
 const NAMES_KEY = 'pulsar-vak:noms-profils'
+/** Page web seulement : dans l'appli de bureau, la liste est dans ses réglages (toolsOff). */
+const TOOLS_OFF_KEY = 'pulsar-vak:outils-off'
 const CHARGE_RATE_KEY = 'pulsar-vak:vitesse-charge'
 /** Rafraîchissement de la barre de signal (moyenne des mesures reçues entre deux). */
 const SIGNAL_EVERY_MS = 4000
@@ -599,7 +602,7 @@ export default function App() {
 
   const exportDiagnostic = () => {
     download(`pulsar-diagnostic-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`, {
-      app: `pulsar-vak ${__APP_VERSION__}`,
+      app: `meow-mouse ${__APP_VERSION__}`,
       date: new Date().toISOString(),
       userAgent: navigator.userAgent,
       view,
@@ -610,7 +613,7 @@ export default function App() {
   const saveBackup = () => {
     if (!fusion) return
     try {
-      const b = toBackup(fusion.snap, `pulsar-vak ${__APP_VERSION__}`)
+      const b = toBackup(fusion.snap, `meow-mouse ${__APP_VERSION__}`)
       download(backupFileName(b), b)
       setToast({ kind: 'ok', text: `Réglages du profil ${b.profile} sauvegardés dans ${backupFileName(b)}` })
     } catch (e) {
@@ -623,7 +626,7 @@ export default function App() {
     setWriting(true)
     try {
       const snaps = await readAllProfiles(fusion.mouse, fusion.snap.activeProfile, (p) => setToast({ kind: 'busy', text: `Lecture du profil ${p}/6…` }))
-      const b = toFullBackup(snaps, fusion.snap.activeProfile, names, `pulsar-vak ${__APP_VERSION__}`)
+      const b = toFullBackup(snaps, fusion.snap.activeProfile, names, `meow-mouse ${__APP_VERSION__}`)
       download(fullBackupFileName(b), b)
       setToast({ kind: 'ok', text: `6 profils sauvegardés dans ${fullBackupFileName(b)}` })
     } catch (e) {
@@ -834,6 +837,19 @@ export default function App() {
     setAutoConfig(await desktop!.setConfig(c))
   }
 
+  // Outils coupés dans Réglages : cachés du menu (et inactifs, côté appli de bureau).
+  const [webToolsOff, setWebToolsOff] = useState<ToolId[]>(() => TOOLS.filter((t) => (store.get(TOOLS_OFF_KEY) ?? '').split(',').includes(t)))
+  const toolsOff = desktop ? autoConfig?.toolsOff ?? [] : webToolsOff
+  const setTool = (t: ToolId, on: boolean) => {
+    const next = TOOLS.filter((x) => (x === t ? !on : toolsOff.includes(x)))
+    if (desktop) {
+      if (autoConfig) saveAutoConfig({ ...autoConfig, toolsOff: next })
+    } else {
+      setWebToolsOff(next)
+      store.set(TOOLS_OFF_KEY, next.join(','))
+    }
+  }
+
   // Dernière batterie valide : une lecture ratée (souris occupée) ne fait pas sauter l'affichage.
   const goodBattery = useRef<{ mouse: FeinmannF01; battery: FusionSnapshot['battery'] } | null>(null)
   const snapBattery = fusion?.snap.battery
@@ -1029,13 +1045,13 @@ export default function App() {
       <WindowBar />
       <aside className="side">
         <span className="logo brand">
-          PULSAR<span>/</span>VAK
+          MEOW<span>/</span>MOUSE
         </span>
 
         <DeviceCard view={view} snap={snap} battery={bat} batteryAt={batteryAt} now={now} busy={busy} charge={bibimbap ? nordicCharge : charge} chargeRateKey={CHARGE_RATE_KEY + nordicSfx} remaining={bibimbap ? nordicRemainingText : remainingText} signal={signal && now - signal.at < 2.5 * SIGNAL_EVERY_MS ? signal.percent : null} />
 
         <nav className="nav" aria-label="Réglages">
-          {NAV_SHOWN.map((n) => (
+          {NAV_SHOWN.filter((n) => !toolsOff.includes(n.id as ToolId)).map((n) => (
             <button key={n.id} aria-current={section === n.id ? 'page' : undefined} onClick={() => setSection(n.id)}>
               <Icon d={n.icon} />
               <Label text={n.label} />
@@ -1067,7 +1083,7 @@ export default function App() {
           )}
           <div className="version">
             <span className="logo">
-              PULSAR<span>/</span>VAK
+              MEOW<span>/</span>MOUSE
             </span>
             <span>v{__APP_VERSION__}</span>
             <button className="linkish" onClick={() => setNews(CHANGELOG.slice(0, 6))}>
@@ -1228,7 +1244,7 @@ export default function App() {
             info={firmware}
             onLoad={() => desktop!.firmware.info().then(setFirmware)}
             onUpdate={async () => {
-              if (!window.confirm("Ouvrir Pulsar Fusion2 pour mettre à jour le firmware ?\n\nPULSAR/VAK se déconnecte de la souris : un seul logiciel doit lui parler pendant la mise à jour. Suis ensuite les étapes de Fusion2, puis referme-le et clique sur « Connecter la souris ».")) return
+              if (!window.confirm("Ouvrir Pulsar Fusion2 pour mettre à jour le firmware ?\n\nMEOW/MOUSE se déconnecte de la souris : un seul logiciel doit lui parler pendant la mise à jour. Suis ensuite les étapes de Fusion2, puis referme-le et clique sur « Connecter la souris ».")) return
               await closeRef.current?.().catch(() => {})
               setFusion(null)
               setView(null)
@@ -1239,6 +1255,23 @@ export default function App() {
 
         {section === 'zoom' && desktop && autoConfig && <Zoom config={autoConfig} onChange={saveAutoConfig} />}
         {section === 'cross' && desktop && autoConfig && <Cross config={autoConfig} onChange={saveAutoConfig} />}
+        {section === 'settings' && (
+          <div className="stack" style={{ maxWidth: 960 }}>
+            <section className="card">
+              <h2>Outils</h2>
+              <p className="muted small" style={{ margin: 0, padding: '0 20px 14px' }}>Un outil coupé disparaît du menu et ne fait plus rien : ni loupe, ni réticule, ni script, ni raccourci. Ses réglages sont gardés.</p>
+              {NAV_SHOWN.filter((n) => (TOOLS as readonly string[]).includes(n.id)).map((n) => (
+                <div key={n.id} className="row">
+                  <span>
+                    <Label text={n.label} />
+                    <span className="muted small" style={{ display: 'block' }}>{n.subtitle}</span>
+                  </span>
+                  <input className="sw" type="checkbox" aria-label={`Afficher ${n.label}`} disabled={!!desktop && !autoConfig} checked={!toolsOff.includes(n.id as ToolId)} onChange={(e) => setTool(n.id as ToolId, e.target.checked)} />
+                </div>
+              ))}
+            </section>
+          </div>
+        )}
         {section === 'tester' && (
           <MouseTester
             mouse={
@@ -1638,7 +1671,7 @@ function FirmwareCard({ info, onLoad, onUpdate }: { info: FirmwareInfo | null; o
       <div className="card-head">
         <h2>
           Firmware
-          <Hint text="PULSAR/VAK n'écrit jamais de firmware (risque de rendre la souris inutilisable). La mise à jour se fait avec Pulsar Fusion2, l'outil officiel, qui contient les derniers firmwares." />
+          <Hint text="MEOW/MOUSE n'écrit jamais de firmware (risque de rendre la souris inutilisable). La mise à jour se fait avec Pulsar Fusion2, l'outil officiel, qui contient les derniers firmwares." />
         </h2>
         <button className="btn inv" disabled={!info?.fusion2} onClick={onUpdate}>
           Mettre à jour avec Fusion2

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { desktop, profileFor, type AutoConfig, type OpenWindow } from '../desktop'
+import { desktop, profileFor, toolOff, type AutoConfig, type OpenWindow } from '../desktop'
 import { captureHotkey, formatHotkey, normalizeHotkeys } from '../hotkeys'
 import { CloseIcon, CrossName, Hint, ScopeName, Select } from './common'
 
@@ -114,7 +114,7 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
             <span>
               {r.exe}
               {r.exe.toLowerCase() === foreground.toLowerCase() && <span className="tag" style={{ marginLeft: 8 }}>au premier plan</span>}
-              {config.zoom?.enabled && (
+              {config.zoom?.enabled && !toolOff(config, 'zoom') && (
                 <label className="scope scope-game">
                   <input
                     className="sw"
@@ -127,7 +127,7 @@ export default function Games({ config, onChange, foreground, activeProfile, nam
                   </span>
                 </label>
               )}
-              {config.cross?.enabled && (
+              {config.cross?.enabled && !toolOff(config, 'cross') && (
                 <label className="cross scope-game">
                   <input
                     className="sw"

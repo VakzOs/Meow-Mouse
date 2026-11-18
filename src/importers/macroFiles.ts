@@ -1,5 +1,5 @@
 // Conversion des macros d'autres logiciels de souris en script Lua Logitech,
-// exécuté ensuite par le moteur de PULSAR/VAK (electron/lua).
+// exécuté ensuite par le moteur de MEOW/MOUSE (electron/lua).
 //
 //   Razer Synapse   .xml         vérifié sur des fichiers réels
 //   Corsair iCUE    .cueprofile  touches et attentes vérifiées ; mouvements : au mieux
@@ -322,7 +322,7 @@ export function toLua(macro: ImportedMacro, trigger: number, mode: PlayMode, sou
     }
   })
   const modeLabel = { once: 'une fois à chaque appui', hold: 'en boucle tant que le bouton est appuyé', toggle: 'en boucle, démarrée / arrêtée par un appui' }[mode]
-  return `-- « ${macro.name.replace(/\n/g, ' ')} », converti depuis ${source} par PULSAR/VAK.
+  return `-- « ${macro.name.replace(/\n/g, ' ')} », converti depuis ${source} par MEOW/MOUSE.
 -- Bouton ${trigger}, ${modeLabel}. ${steps.length} étapes, ${durationMs(steps)} ms par passage.
 ${trigger === 1 ? 'EnablePrimaryMouseButtonEvents(true)\n' : ''}
 local TRIGGER = ${trigger}      -- 1 gauche, 2 droit, 3 molette, 4 arrière, 5 avant

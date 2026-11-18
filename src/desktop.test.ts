@@ -24,6 +24,7 @@ describe('profils automatiques selon le jeu', () => {
   it('ne change rien sur le bureau, dans l’appli ou sans profil par défaut', () => {
     expect(profileFor(cfg, 'explorer')).toBeNull()
     expect(profileFor(cfg, 'Pulsar-Vak')).toBeNull()
+    expect(profileFor(cfg, 'Meow-Mouse')).toBeNull()
     expect(profileFor(cfg, '')).toBeNull()
     expect(profileFor({ ...cfg, defaultProfile: 0 }, 'chrome')).toBeNull()
   })

@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.0',
+    items: [
+      'L’appli s’appelle MEOW/MOUSE. Les outils deviennent MEOW/SCRIPT, MEOW/SCOPE, MEOW/CROSS et MEOW/TEST. Tes réglages, profils, scripts et sauvegardes sont conservés.',
+      'Nouveau menu Réglages : chaque outil peut être coupé. Il disparaît alors du menu et ne fait plus rien (loupe, réticule, scripts et leurs raccourcis), sans perdre ses réglages.',
+    ],
+  },
+  {
     version: '0.34.0',
     items: [
       'Souris ATK (Blazing Sky…) : reconnues et lues (modèle, batterie, firmware, réglages), en lecture seule. L’écriture des réglages viendra modèle par modèle, une fois le format vérifié sur la vraie souris.',

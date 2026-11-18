@@ -1,4 +1,4 @@
-// Fenêtre du réticule CROSS/VAK (voir electron/crosshair.cjs) : redessine le
+// Fenêtre du réticule MEOW/CROSS (voir electron/crosshair.cjs) : redessine le
 // réticule à chaque changement de réglages, et l'image éventuelle dessous.
 import { CROSS_BOX, cleanCross, crossImageUrl, crosshairSvg, imageLayout } from './crosshair'
 

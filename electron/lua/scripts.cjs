@@ -1,4 +1,4 @@
-// SCRIPT/VAK (processus principal) : plusieurs scripts Lua par profil de la
+// MEOW/SCRIPT (processus principal) : plusieurs scripts Lua par profil de la
 // souris, un seul actif, lancé quand ce profil devient actif (comme les profils
 // G HUB). Changement de script à chaud par raccourcis globaux.
 // Relie le worker Lua, l'assistant Windows (input-helper.cs) et l'interface.
@@ -158,7 +158,7 @@ class ScriptHost {
     for (const k of this.keysRegistered) globalShortcut.unregister(k)
     this.keysRegistered = []
     this.keysFailed = []
-    if (this.keysPaused) return
+    if (this.keysPaused || this.disabled) return
     const lib = this.library()
     const add = (key, fn) => {
       if (!key) return
@@ -174,6 +174,13 @@ class ScriptHost {
     for (const p of PROFILES) for (const s of lib.profiles[p].scripts) add(s.key, () => this.activate(p, s.id))
     add(lib.keys.cycle, () => this.cycle())
     add(lib.keys.toggle, () => this.toggle())
+  }
+  /** Outil coupé dans Réglages : aucun script ne tourne, raccourcis retirés. */
+  setDisabled(on) {
+    if (!!this.disabled === !!on) return
+    this.disabled = !!on
+    this.registerKeys()
+    return this.restart()
   }
   /** Pendant la saisie d'un raccourci dans l'appli. */
   pauseKeys(on) {
@@ -339,7 +346,7 @@ class ScriptHost {
     const p = this.profile
     if (!PROFILES.includes(p)) return
     const cfg = this.profileConfig(p)
-    if (!cfg.enabled || !cfg.code.trim()) {
+    if (this.disabled || !cfg.enabled || !cfg.code.trim()) {
       this.setStatus({ running: false, error: null, scriptId: cfg.id, scriptName: cfg.name })
       return
     }

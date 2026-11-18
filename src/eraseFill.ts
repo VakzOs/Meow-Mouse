@@ -1,4 +1,4 @@
-// Gomme magique de CROSS/VAK : rend transparente la zone de couleur proche du
+// Gomme magique de MEOW/CROSS : rend transparente la zone de couleur proche du
 // pixel cliqué (fond d'une image de réticule). Travaille sur des pixels RGBA.
 
 /**

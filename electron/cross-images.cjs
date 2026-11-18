@@ -1,4 +1,4 @@
-// CROSS/VAK : bibliothèque d'images de réticule (dossier « crosshairs » des
+// MEOW/CROSS : bibliothèque d'images de réticule (dossier « crosshairs » des
 // données de l'appli). Import d'un fichier, ou d'un objet du Workshop Steam de
 // Crosshair X : on récupère son image d'aperçu (API publique de Steam, sans clé),
 // qui est le réticule lui-même pour les réticules image.

@@ -1,10 +1,10 @@
-// Assistant d'entrées Windows pour les scripts Lua de Pulsar-Vak.
+// Assistant d'entrées Windows pour les scripts Lua de Meow-Mouse.
 // Compilé à la volée par PowerShell (Add-Type), aucun outil à installer.
 //
 // Boutons lus en Raw Input (copie des événements, hors du trajet de la souris :
 // aucun retard ajouté, même à 8000 Hz). Le crochet souris global, lui, n'est
 // installé que s'il faut bloquer quelque chose : un bouton (script Lua) ou la
-// molette pendant la loupe SCOPE/VAK.
+// molette pendant la loupe MEOW/SCOPE.
 //
 // Sortie (une ligne par événement) :
 //   ready                      prêt
@@ -18,7 +18,7 @@
 //   sp <1..20>                 vitesse du pointeur    sr   rétablit la vitesse d'origine
 //   b <boutons séparés par des virgules ou ->  boutons dont le clic d'origine est bloqué
 //   q <id> pos|vpos|key|lock|speed <vk>        question
-//   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle> <molette 0|1>   loupe native (SCOPE/VAK)
+//   zc <taille px> <facteur> <c|s> <R|M|X1|X2|-> <hold|toggle> <molette 0|1>   loupe native (MEOW/SCOPE)
 //   za 0|1   loupe armée (le bouton choisi l'ouvre)   zs 0|1   ouvre / ferme
 //   zr <hwnd> [hwnd…]   fenêtres exclues du grossissement (contour, réticule)
 // Sortie supplémentaire :  Z 0|1   loupe fermée / ouverte
@@ -328,7 +328,7 @@ public static class PvInput
 
 
 // Loupe native de Windows (Magnification API, celle de l'outil Loupe) pour
-// SCOPE/VAK : le grossissement est fait par la composition de l'écran (DWM),
+// MEOW/SCOPE : le grossissement est fait par la composition de l'écran (DWM),
 // sans capture ni vidéo, et mis à jour à chaque rafraîchissement (DwmFlush).
 // Fenêtre ronde (région), au-dessus de tout, jamais active, clics traversants.
 public static class PvMag
@@ -489,9 +489,9 @@ public static class PvMag
             wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
             RegisterClassEx(ref wc);
             host = CreateWindowEx(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                "PvScopeVak", "SCOPE/VAK", WS_POPUP, 0, 0, size, size, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+                "PvScopeVak", "MEOW/SCOPE", WS_POPUP, 0, 0, size, size, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
             SetLayeredWindowAttributes(host, 0, 255, 0x2); // LWA_ALPHA : opaque
-            mag = CreateWindowEx(0, "Magnifier", "SCOPE/VAK loupe", WS_CHILD | WS_VISIBLE, 0, 0, size, size, host, IntPtr.Zero, inst, IntPtr.Zero);
+            mag = CreateWindowEx(0, "Magnifier", "MEOW/SCOPE loupe", WS_CHILD | WS_VISIBLE, 0, 0, size, size, host, IntPtr.Zero, inst, IntPtr.Zero);
             if (host == IntPtr.Zero || mag == IntPtr.Zero) { output.Add("err loupe fenetre " + Marshal.GetLastWin32Error()); return; }
             SetWindowDisplayAffinity(host, 0x11); // exclue des captures d'écran
             Apply();

@@ -5,7 +5,7 @@ import { Hint } from './ui/common'
 import PollChart from './ui/tester/PollChart'
 import TraceZone from './ui/tester/TraceZone'
 
-// TEST/VAK (testeur de souris) : n'utilise que les événements du navigateur, aucune
+// MEOW/TEST (testeur de souris) : n'utilise que les événements du navigateur, aucune
 // connexion à la souris n'est nécessaire.
 
 const BUTTONS = [
@@ -440,7 +440,7 @@ export default function MouseTester({ mouse = null }: { mouse?: TesterMouse | nu
   const exportReport = () => {
     const text = buildReport({
       date: new Date(),
-      app: `pulsar-vak ${__APP_VERSION__}`,
+      app: `meow-mouse ${__APP_VERSION__}`,
       mouse,
       windows: precise.final ? { hz: precise.final.hz, peak: precise.final.peak, sd: precise.final.sd, regular: precise.final.regular } : null,
       browser: rate,

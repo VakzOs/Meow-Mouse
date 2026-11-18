@@ -68,7 +68,7 @@ function KeyButton({ value, taken, onPick, disabled }: { value: string; taken: (
   )
 }
 
-/** SCRIPT/VAK : scripts Lua compatibles Logitech, plusieurs par profil (application de bureau). */
+/** MEOW/SCRIPT : scripts Lua compatibles Logitech, plusieurs par profil (application de bureau). */
 export default function Scripts({ profile, nameOf, reservedKeys }: { profile: number; nameOf: (p: number) => string; reservedKeys: string[] }) {
   const api = desktop!.scripts
   const [all, setAll] = useState<Record<number, ProfileScripts> | null>(null)
@@ -153,7 +153,7 @@ export default function Scripts({ profile, nameOf, reservedKeys }: { profile: nu
 
   /** Un raccourci n'appartient qu'à un seul usage : renvoie qui l'utilise déjà. */
   const keyOwner = (k: string, self?: string) => {
-    if (reservedKeys.includes(k)) return 'changement de profil ou SCOPE/VAK'
+    if (reservedKeys.includes(k)) return 'changement de profil ou MEOW/SCOPE'
     if (k === keys.cycle && self !== 'cycle') return 'script suivant'
     if (k === keys.toggle && self !== 'toggle') return 'activer / désactiver'
     for (const [p, prof] of Object.entries(all)) {
@@ -205,7 +205,7 @@ export default function Scripts({ profile, nameOf, reservedKeys }: { profile: nu
                   {status?.error && status.profile === profile ? ` · erreur : ${status.error}` : ''}
                 </span>
               </span>
-              <input className="sw" type="checkbox" aria-label="Activer SCRIPT/VAK sur ce profil" checked={draft.enabled} disabled={saving} onChange={(e) => save({ ...draft, enabled: e.target.checked })} />
+              <input className="sw" type="checkbox" aria-label="Activer MEOW/SCRIPT sur ce profil" checked={draft.enabled} disabled={saving} onChange={(e) => save({ ...draft, enabled: e.target.checked })} />
             </div>
             {draft.scripts.map((s) => (
               <div key={s.id} className={`row script-row ${s.id === selected ? 'selected' : ''}`}>
