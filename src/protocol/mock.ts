@@ -1,5 +1,6 @@
 import { Addr, Cmd, FLASH_SIZE, REPORT_ID } from './constants'
 import { encode3955Stage, encodeReportRate } from './decode'
+import { encodeAtk3955Stage } from './atk'
 import { checksum } from './frame'
 import type { HidLike } from './device'
 
@@ -129,5 +130,22 @@ export class MockX2V2 extends MockF01 {
     await super.sendReport(reportId, data)
     const q = new Uint8Array(data as ArrayBuffer)
     if (this.dropOnRate && q[0] === Cmd.WriteFlashData && q[2] === 0 && q[3] === 0) this.dropped = true
+  }
+}
+
+/** Fausse ATK Ghost Ultimate + (dongle 8K), réglages lus sur celle d'Eric le 2026-12-01. */
+export class MockAtkGhost extends MockX2V2 {
+  constructor() {
+    super()
+    this.productId = 0x11d9
+    this.vendorId = 0x373b
+    this.productName = 'Wireless mouse 8k dongle-L (simulé)'
+    this.hello = [1, 49, 5, 0]
+    const pair = (addr: number, v: number) => this.flash.set([v, (0x55 - v) & 0xff], addr)
+    pair(0, 1) // 1000 Hz
+    pair(2, 4) // 4 paliers
+    pair(4, 2) // palier 3 actif
+    pair(169, 8) // antirebond 8 ms
+    ;[400, 800, 1600, 3200].forEach((d, i) => this.flash.set(encodeAtk3955Stage(d), 6912 + 6 * i))
   }
 }

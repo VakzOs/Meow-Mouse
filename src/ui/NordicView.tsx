@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop } from '../desktop'
-import { ATK_3955_LIMITS } from '../protocol/atk'
+import { ATK_3955_LIMITS, ATK_DEBOUNCES } from '../protocol/atk'
 import type { BibimbapData, MouseView } from '../model'
 import { CODE_TO_HID, MOD_BITS, hidKeyName } from '../fusion/protocol'
 import {
@@ -555,7 +555,15 @@ function Performance({ view, busy, maxRate, apply, atk }: { view: MouseView; bus
               Debounce
               <Hint text="Anti-rebond des clics. Plus bas, les clics sont plus réactifs ; trop bas, risque de doubles-clics parasites (à vérifier dans MEOW/TEST)." />
             </span>
-            <div className="inline">
+            {atk ? (
+              <Select label="Debounce" value={c.debounce.valid ? c.debounce.value : ''} disabled={busy || !c.debounce.valid} onChange={(v) => void apply('Debounce', { debounce: Number(v) })}>
+                {ATK_DEBOUNCES.map((v) => (
+                  <option key={v} value={v}>
+                    {v} ms
+                  </option>
+                ))}
+              </Select>
+            ) : <div className="inline">
               <Range
                 value={c.debounce.valid ? c.debounce.value : 0}
                 min={0}
@@ -565,7 +573,7 @@ function Performance({ view, busy, maxRate, apply, atk }: { view: MouseView; bus
                 format={(v) => `${v} ms`}
                 onCommit={(v) => void apply('Debounce', { debounce: v })}
               />
-            </div>
+            </div>}
           </div>
           {toggles.map((t) => (
             <div key={t.key} className="row">

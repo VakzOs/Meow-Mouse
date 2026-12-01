@@ -1,4 +1,4 @@
-import { ATK_VENDOR_ID, atkDpiKnown, type AtkModel } from './protocol/atk'
+import { ATK_VENDOR_ID, ATK_VERIFIED, atkDpiKnown, type AtkModel } from './protocol/atk'
 import { FEINMANN_F01_MID } from './protocol/constants'
 import type { MouseConfig, Setting } from './protocol/decode'
 import type { Battery, DeviceInfo } from './protocol/device'
@@ -101,7 +101,7 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
   const known = d.atk ? `${d.atk.name} · ${d.atk.sensor}` : KNOWN_MIDS[d.info.mid]
   if (d.atk)
     warnings.push(
-      `Souris ATK : lecture seule pour l'instant, valeurs à comparer avec ATK Hub.${atkDpiKnown(d.atk.sensor) ? '' : ` Les DPI du capteur ${d.atk.sensor} ne sont pas encore décodés : ceux affichés sont faux.`}`,
+      `${ATK_VERIFIED.has(`${d.info.cid},${d.info.mid}`) ? 'Souris ATK : la page Performance est modifiable ; boutons, éclairage, énergie et macros restent en lecture seule.' : "Souris ATK : lecture seule pour l'instant, valeurs à comparer avec ATK Hub."}${atkDpiKnown(d.atk.sensor) ? '' : ` Les DPI du capteur ${d.atk.sensor} ne sont pas encore décodés : ceux affichés sont faux.`}`,
     )
   else if (d.info.mid !== FEINMANN_F01_MID && !known)
     warnings.push(`Modèle MID ${d.info.mid} : ce n'est pas une F01 (MID ${FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.`)
@@ -122,7 +122,8 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
     battery: d.battery,
     sensor: [
       { label: 'Polling', value: c.reportRate ? `${c.reportRate} Hz` : '—' },
-      { label: 'LOD', ...set(c.lod, (v) => `${v} mm`) },
+      // ATK : autre codage (6 ↔ 1,2 mm sur la Ghost Ultimate +), pas encore décodé.
+      { label: 'LOD', ...set(c.lod, (v) => (d.atk ? `non décodé (valeur ${v})` : `${v} mm`)) },
       { label: 'Motion Sync', ...set(c.motionSync, (v) => onOff(!!v)) },
       { label: 'Angle snapping', ...set(c.angleSnapping, (v) => onOff(!!v)) },
       { label: 'Ripple control', ...set(c.ripple, (v) => onOff(!!v)) },
@@ -131,7 +132,7 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
       { label: 'Debounce', ...set(c.debounce, (v) => `${v} ms`) },
       // Par pas de 10 s (drivers/nordic.py de pulsar-mouse-linux ; X2 V2 : 6 = 1 min).
       { label: 'Veille après', ...set(c.sleepTime, (v) => formatSeconds(v * 10)) },
-      { label: 'Économie batterie', ...set(c.powerSaveBattery, (v) => `sous ${v} %`) },
+      ...(d.atk ? [] : [{ label: 'Économie batterie', ...set(c.powerSaveBattery, (v) => `sous ${v} %`) }]),
     ],
     dpi: {
       stages: c.dpis.slice(0, stageCount).map((s) => ({ x: s.x, y: s.y, color: s.color })),

@@ -50,9 +50,12 @@ describe('souris ATK (protocole Compx)', () => {
     const ghost = atkModel(0x373b, 1, 49)
     const cur = { maxRate: 8000, count: 4, active: 0 }
 
-    it('reste fermée tant qu’aucun modèle n’est vérifié sur une vraie souris', () => {
-      expect(ATK_VERIFIED.size).toBe(0)
-      expect(atkWritable(ghost, 1, 49, false)).toBe(false)
+    it('n’est ouverte que pour le modèle vérifié sur une vraie souris, avec sa table 3955', () => {
+      expect([...ATK_VERIFIED]).toEqual(['1,49'])
+      expect(atkWritable(ghost, 1, 49, false)).toBe(true)
+      expect(atkWritable(ghost, 1, 49, true)).toBe(false) // table 3955 illisible
+      expect(atkWritable(atkModel(0x373b, 1, 48), 1, 48, false)).toBe(false) // Ghost EXTREME + : pas vérifiée
+      expect(atkWritable(atkModel(0x373b, 1, 24), 1, 24, false)).toBe(false) // autre capteur
     })
 
     it('encode les paliers comme le pilote ATK et la F01 les relit', () => {
@@ -73,6 +76,7 @@ describe('souris ATK (protocole Compx)', () => {
       // Moins de paliers qu'avant : le palier actif est ramené dans la liste.
       expect(atkWrites({ stages: [800] }, { ...cur, active: 3 })).toContainEqual({ addr: 4, bytes: [0, 0x55] })
       expect(() => atkWrites({ lod: 1 }, cur)).toThrow(/pas encore géré/)
+      expect(() => atkWrites({ debounce: 10 }, cur)).toThrow(/Debounce/)
       expect(() => atkWrites({ buttons: [] }, cur)).toThrow(/pas encore géré/)
       expect(() => atkWrites({ stages: [800], active: 1 }, cur)).toThrow(/Palier actif/)
       expect(isAtkWritable(0x0c, 4)).toBe(false) // paliers « classiques » (X2 V2)

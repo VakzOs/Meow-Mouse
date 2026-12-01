@@ -5,7 +5,10 @@ Reconstitué en lisant le pilote web officiel **ATK Hub**
 Aucun code d'ATK n'est copié dans ce dépôt.
 
 Statut : ✅ lu dans le code du pilote · 🧪 à confirmer sur une vraie souris.
-**Rien n'a encore été essayé sur une vraie ATK** : tout est en lecture seule.
+**Seule la Ghost Ultimate + (CID 1, MID 49) a été lue en réel** (2026-12-01,
+firmware v5.20, dongle 8K v5.01) : DPI, palier actif, polling, antirebond,
+Motion Sync, ligne droite, ripple et veille identiques à ATK Hub. Les écritures
+n'ont pas encore été essayées sur la souris.
 
 ## Plusieurs puces, plusieurs protocoles
 
@@ -62,7 +65,7 @@ dynamique à 6960, délai de molette à 227.
 
 Implémentation et tests : `src/protocol/atk.ts`, `src/protocol/atk.test.ts`.
 
-## Écriture : prête, verrouillée 🧪
+## Écriture : ouverte pour la Ghost Ultimate + 🧪
 
 Pour les ATK à capteur PAW3955 Master (Ghost Ultimate + : CID 1, MID 49),
 `src/protocol/atk.ts` sait écrire, sur la page Performance seulement :
@@ -70,18 +73,20 @@ Pour les ATK à capteur PAW3955 Master (Ghost Ultimate + : CID 1, MID 49),
 - les paliers DPI dans la table à 6912 (1 à 8 paliers, 50 à 50 000 par pas de 50),
   encodés comme le pilote ATK : `valeur − 1` sur 16 bits, ou `valeur / 2 − 1`
   avec le drapeau `0x11` à partir de 40 000 ;
-- le nombre de paliers (2), le palier actif (4), le polling (0), le debounce (169),
-  Motion Sync (171), l'angle snapping (175) et le ripple (177).
+- le nombre de paliers (2), le palier actif (4), le polling (0), l'antirebond (169,
+  valeurs d'ATK Hub : 0, 1, 2, 4, 8, 15, 20 ms), Motion Sync (171), la correction
+  de ligne droite (175) et le ripple (177).
 
 Tout le reste (LOD, veille, boutons, macros, éclairage) est refusé par le
-transport. **Aucun modèle n'est ouvert** : `ATK_VERIFIED` est vide. Pour ouvrir
-un modèle, comparer d'abord une lecture réelle avec ATK Hub, puis y ajouter son
+transport. Seul le modèle « 1,49 » est dans `ATK_VERIFIED`. Pour en ouvrir un
+autre, comparer d'abord une lecture réelle avec ATK Hub, puis y ajouter son
 « CID,MID ». Chaque écriture est relue et vérifiée, comme pour la X2 V2.
 
 ## Reste à faire, souris en main 🧪
 
 1. Vérifier CID, MID et valeurs lues contre ATK Hub.
-2. Ouvrir l'écriture de la Ghost Ultimate + (`ATK_VERIFIED`), puis vérifier la
-   plage du debounce et le LOD (codé `1/2/3` → `2/3/1` dans le pilote ATK).
+2. Ghost Ultimate + : essayer chaque écriture. LOD : la valeur lue 6 correspond
+   à 1,2 mm dans ATK Hub (curseur fin), codage à trouver. Veille : mêmes unités
+   (6 = 1 min). À ajouter : taux d'échantillonnage du capteur, longue distance.
 3. PAW3950 Ultra : écriture à faire (pas de 10, plage haute).
 4. Les 8 paliers et les boutons au-delà de 5 ne sont pas encore affichés à part.
