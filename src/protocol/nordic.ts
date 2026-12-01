@@ -254,14 +254,15 @@ export function parseShortcut(blob: ArrayLike<number>): { mods: number; key: num
 }
 
 /** Lecture d'un bouton ; `flash` doit contenir 0x60.. et, pour un raccourci, 0x100.. */
-export function decodeNordicButton(flash: ArrayLike<number>, slot: number): NordicBinding {
+export function decodeNordicButton(flash: ArrayLike<number>, slot: number, atk = false): NordicBinding {
   const a = buttonAddr(slot)
   const [mode, a1, a2] = [flash[a], flash[a + 1], flash[a + 2]]
   if (mode === 0x01 && Object.values(NordicMouse).includes(a1 as never) && a2 === 0) return { kind: 'mouse', mask: a1 }
   if (mode === 0x02 && a1 === 0x01) return { kind: 'dpi' }
   if (mode === 0x00 && a1 === 0 && a2 === 0) return { kind: 'off' }
   if (mode === 0x06 && a1 === slot) return { kind: 'macro', repeat: a2 }
-  if (mode === 0x05 && ((a1 << 8) | a2) === shortcutAddr(slot)) {
+  // ATK : le pilote écrit 05 00 00, l'enregistrement est toujours celui du bouton.
+  if (mode === 0x05 && (((a1 << 8) | a2) === shortcutAddr(slot) || (atk && a1 === 0 && a2 === 0))) {
     const s = parseShortcut(Array.from({ length: NORDIC_SHORTCUT_SIZE }, (_, i) => flash[shortcutAddr(slot) + i]))
     if (s) return { kind: 'key', ...s }
   }
@@ -269,7 +270,7 @@ export function decodeNordicButton(flash: ArrayLike<number>, slot: number): Nord
 }
 
 /** Écritures d'un bouton : l'enregistrement du raccourci d'abord, l'emplacement ensuite. */
-export function nordicButtonWrites(slot: number, b: NordicBinding): FlashWrite[] {
+export function nordicButtonWrites(slot: number, b: NordicBinding, atk = false): FlashWrite[] {
   if (!Number.isInteger(slot) || slot < 0 || slot >= NORDIC_BUTTONS.length) throw new Error(`Bouton ${slot} inconnu.`)
   const slotWrite = (mode: number, a1: number, a2: number): FlashWrite => {
     const bytes = [mode, a1, a2, 0]
@@ -291,7 +292,7 @@ export function nordicButtonWrites(slot: number, b: NordicBinding): FlashWrite[]
       const blob = buildShortcut(b.mods & 0xff, b.key)
       const padded = [...blob, ...new Array(NORDIC_SHORTCUT_SIZE - blob.length).fill(0)]
       const at = shortcutAddr(slot)
-      return [{ addr: at, bytes: padded }, slotWrite(0x05, at >> 8, at & 0xff)]
+      return [{ addr: at, bytes: padded }, atk ? slotWrite(0x05, 0, 0) : slotWrite(0x05, at >> 8, at & 0xff)]
     }
     default:
       throw new Error('Action non modifiable ici.')

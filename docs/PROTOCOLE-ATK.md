@@ -67,26 +67,31 @@ Implémentation et tests : `src/protocol/atk.ts`, `src/protocol/atk.test.ts`.
 
 ## Écriture : ouverte pour la Ghost Ultimate + 🧪
 
-Pour les ATK à capteur PAW3955 Master (Ghost Ultimate + : CID 1, MID 49),
-`src/protocol/atk.ts` sait écrire, sur la page Performance seulement :
+Pour les ATK à capteur PAW3955 Master, `src/protocol/atk.ts` sait écrire :
 
-- les paliers DPI dans la table à 6912 (1 à 8 paliers, 50 à 50 000 par pas de 50),
-  encodés comme le pilote ATK : `valeur − 1` sur 16 bits, ou `valeur / 2 − 1`
-  avec le drapeau `0x11` à partir de 40 000 ;
-- le nombre de paliers (2), le palier actif (4), le polling (0), l'antirebond (169,
-  valeurs d'ATK Hub : 0, 1, 2, 4, 8, 15, 20 ms), Motion Sync (171), la correction
-  de ligne droite (175) et le ripple (177).
+| Réglage | Adresse | Encodage | Vérifié en réel |
+|---|---|---|---|
+| Paliers DPI (1 à 8) | 6912 + 6·i | `valeur − 1` sur 16 bits ; `valeur / 2 − 1` et drapeau `0x11` dès 40 000 | ✅ 2026-12-01 |
+| Nombre de paliers, palier actif | 2, 4 | paire | ✅ |
+| Polling | 0 | `1/2/4/8/16/32/64` | ✅ |
+| Antirebond | 169 | ms, valeurs d'ATK Hub : 0, 1, 2, 4, 8, 15, 20 | ✅ |
+| Motion Sync, ligne droite, ripple | 171, 175, 177 | 0/1 | ✅ |
+| LOD | 10 | 1 à 11 = 0,7 à 1,7 mm (6 = 1,2 mm lu en réel) | 🧪 écriture |
+| Veille | 173 et 183 (délai), 181 = 1 | secondes / 10 ; 30 s, 1, 2, 3, 5, 20, 25, 30 min | 🧪 écriture |
+| Boutons (6) | 96 + 4·i | comme la X2 V2 : `01 masque` clic, `02 01` DPI, `00` désactivé | 🧪 |
+| Raccourci clavier | 256 + 32·i | enregistrement comme la X2 V2 ; l'emplacement vaut `05 00 00` (sans adresse, contrairement à la X2 V2) | 🧪 |
 
-Tout le reste (LOD, veille, boutons, macros, éclairage) est refusé par le
-transport. Seul le modèle « 1,49 » est dans `ATK_VERIFIED`. Pour en ouvrir un
-autre, comparer d'abord une lecture réelle avec ATK Hub, puis y ajouter son
-« CID,MID ». Chaque écriture est relue et vérifiée, comme pour la X2 V2.
+Ordre des boutons dans le pilote ATK : gauche, droit, molette, latéral 1,
+latéral 2, dessous. Tout le reste (macros, éclairage, couleurs des paliers) est
+refusé par le transport. Seul le modèle « 1,49 » est dans `ATK_VERIFIED`. Pour
+en ouvrir un autre, comparer d'abord une lecture réelle avec ATK Hub, puis y
+ajouter son « CID,MID ». Chaque écriture est relue et vérifiée.
 
 ## Reste à faire, souris en main 🧪
 
 1. Vérifier CID, MID et valeurs lues contre ATK Hub.
-2. Ghost Ultimate + : essayer chaque écriture. LOD : la valeur lue 6 correspond
-   à 1,2 mm dans ATK Hub (curseur fin), codage à trouver. Veille : mêmes unités
-   (6 = 1 min). À ajouter : taux d'échantillonnage du capteur, longue distance.
+2. Ghost Ultimate + : confirmer en réel le LOD, la veille, les boutons et surtout
+   qu'un raccourci clavier se déclenche bien. À ajouter : taux d'échantillonnage
+   du capteur, longue distance, macros, éclairage.
 3. PAW3950 Ultra : écriture à faire (pas de 10, plage haute).
 4. Les 8 paliers et les boutons au-delà de 5 ne sont pas encore affichés à part.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop } from '../desktop'
-import { ATK_3955_LIMITS, ATK_DEBOUNCES } from '../protocol/atk'
+import { ATK_3955_LIMITS, ATK_DEBOUNCES, ATK_LOD, ATK_SLEEPS, atkLodMm } from '../protocol/atk'
 import type { BibimbapData, MouseView } from '../model'
 import { CODE_TO_HID, MOD_BITS, hidKeyName } from '../fusion/protocol'
 import {
@@ -41,7 +41,7 @@ const fmtSleep = (s: number) => (s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 
 export default function NordicView({ view, section, busy, maxRate, apply, atk = false }: { view: MouseView; section: string; busy: boolean; maxRate: number; apply: Apply; atk?: boolean }) {
   const c = (view.raw as BibimbapData).config
   if (section === 'perf') return <Performance view={view} busy={busy} maxRate={maxRate} apply={apply} atk={atk} />
-  if (section === 'power') return <Power c={c} busy={busy} apply={apply} />
+  if (section === 'power') return <Power c={c} busy={busy} apply={apply} sleeps={atk ? ATK_SLEEPS : SLEEPS} />
   if (section === 'btns' && c.nordicButtons) return <Buttons current={c.nordicButtons} busy={busy} apply={apply} />
   if (section === 'led' && c.nordicLed) return <Lighting view={view} busy={busy} apply={apply} />
   if (section === 'macros' && c.nordicButtons && c.nordicMacros) return <Macros buttons={c.nordicButtons} macros={c.nordicMacros} busy={busy} apply={apply} />
@@ -533,6 +533,21 @@ function Performance({ view, busy, maxRate, apply, atk }: { view: MouseView; bus
 
         <section className="card">
           <h2>Capteur</h2>
+          {atk && (
+            <div className="row">
+              <span>
+                LOD
+                <Hint text="Hauteur à partir de laquelle le capteur arrête de suivre quand tu soulèves la souris." />
+              </span>
+              <Select label="LOD" value={c.lod.valid ? c.lod.value : ''} disabled={busy || !c.lod.valid} onChange={(v) => void apply('LOD', { lod: Number(v) })}>
+                {Array.from({ length: ATK_LOD.max - ATK_LOD.min + 1 }, (_, i) => ATK_LOD.min + i).map((v) => (
+                  <option key={v} value={v}>
+                    {atkLodMm(v).toFixed(1).replace('.', ',')} mm
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           {!atk && <div className="row">
             <span>
               LOD
@@ -597,9 +612,9 @@ function Performance({ view, busy, maxRate, apply, atk }: { view: MouseView; bus
   )
 }
 
-function Power({ c, busy, apply }: { c: BibimbapData['config']; busy: boolean; apply: Apply }) {
+function Power({ c, busy, apply, sleeps }: { c: BibimbapData['config']; busy: boolean; apply: Apply; sleeps: number[] }) {
   const sleep = c.sleepTime.valid ? c.sleepTime.value * 10 : null
-  const options = sleep && !SLEEPS.includes(sleep) ? [...SLEEPS, sleep].sort((a, b) => a - b) : SLEEPS
+  const options = sleep && !sleeps.includes(sleep) ? [...sleeps, sleep].sort((a, b) => a - b) : sleeps
   return (
     <div className="grid-2">
       <section className="card">

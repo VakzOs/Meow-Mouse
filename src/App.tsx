@@ -1166,8 +1166,8 @@ export default function App() {
         )}
 
         {NEEDS_MOUSE.includes(section) && !fusion && (bibimbapOnly ? (
-          // ATK : seule la page Performance est modifiable, le reste est affiché en lecture seule.
-          bibimbap?.writable && (!bibimbap.atk || section === 'perf') ? (
+          // ATK : Performance, Boutons et Énergie sont modifiables, le reste est affiché en lecture seule.
+          bibimbap?.writable && (!bibimbap.atk || ['perf', 'btns', 'power'].includes(section)) ? (
             <>
               <NordicView atk={!!bibimbap.atk} view={view!} section={section} busy={busy || writing} maxRate={bibimbap.info.maxReportRate} apply={applyNordic} />
               {section === 'power' && !view!.demo && <BatteryChart history={nordicHistory} now={now} />}

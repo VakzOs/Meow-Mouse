@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.4',
+    items: [
+      'ATK Ghost Ultimate + : LOD réglable de 0,7 à 1,7 mm (page Performance), mise en veille (page Énergie) et boutons réaffectables (clics, changement de DPI, désactivé, raccourci clavier).',
+      'ATK Ghost Ultimate + : le LOD s’affiche maintenant en millimètres, comme dans ATK Hub.',
+    ],
+  },
+  {
     version: '0.35.3',
     items: [
       'ATK Ghost Ultimate + : la page Performance devient modifiable (paliers DPI jusqu’à 50 000, palier actif, polling, antirebond, Motion Sync, angle snapping, ripple). Chaque écriture est relue sur la souris. Le reste est encore en lecture seule.',
