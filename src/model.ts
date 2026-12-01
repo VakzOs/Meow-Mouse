@@ -1,4 +1,4 @@
-import { ATK_VENDOR_ID, ATK_VERIFIED, atkDpiKnown, type AtkModel } from './protocol/atk'
+import { ATK_VENDOR_ID, ATK_VERIFIED, atkDpiKnown, atkLodMm, type AtkModel } from './protocol/atk'
 import { FEINMANN_F01_MID } from './protocol/constants'
 import type { MouseConfig, Setting } from './protocol/decode'
 import type { Battery, DeviceInfo } from './protocol/device'
@@ -101,7 +101,7 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
   const known = d.atk ? `${d.atk.name} · ${d.atk.sensor}` : KNOWN_MIDS[d.info.mid]
   if (d.atk)
     warnings.push(
-      `${ATK_VERIFIED.has(`${d.info.cid},${d.info.mid}`) ? 'Souris ATK : la page Performance est modifiable ; boutons, éclairage, énergie et macros restent en lecture seule.' : "Souris ATK : lecture seule pour l'instant, valeurs à comparer avec ATK Hub."}${atkDpiKnown(d.atk.sensor) ? '' : ` Les DPI du capteur ${d.atk.sensor} ne sont pas encore décodés : ceux affichés sont faux.`}`,
+      `${ATK_VERIFIED.has(`${d.info.cid},${d.info.mid}`) ? 'Souris ATK : Performance, Boutons et Énergie sont modifiables ; éclairage et macros restent en lecture seule.' : "Souris ATK : lecture seule pour l'instant, valeurs à comparer avec ATK Hub."}${atkDpiKnown(d.atk.sensor) ? '' : ` Les DPI du capteur ${d.atk.sensor} ne sont pas encore décodés : ceux affichés sont faux.`}`,
     )
   else if (d.info.mid !== FEINMANN_F01_MID && !known)
     warnings.push(`Modèle MID ${d.info.mid} : ce n'est pas une F01 (MID ${FEINMANN_F01_MID}). Les valeurs peuvent être mal décodées.`)
@@ -122,8 +122,8 @@ export function fromBibimbap(d: BibimbapData, productName: string, productId: nu
     battery: d.battery,
     sensor: [
       { label: 'Polling', value: c.reportRate ? `${c.reportRate} Hz` : '—' },
-      // ATK : autre codage (6 ↔ 1,2 mm sur la Ghost Ultimate +), pas encore décodé.
-      { label: 'LOD', ...set(c.lod, (v) => (d.atk ? `non décodé (valeur ${v})` : `${v} mm`)) },
+      // ATK « Ultimate » : 1 à 11 = 0,7 à 1,7 mm ; autres capteurs ATK : pas encore décodé.
+      { label: 'LOD', ...set(c.lod, (v) => (!d.atk ? `${v} mm` : ['PAW3955MASTER', 'PAW3950Ultra'].includes(d.atk.sensor) ? `${atkLodMm(v).toFixed(1).replace('.', ',')} mm` : `non décodé (valeur ${v})`)) },
       { label: 'Motion Sync', ...set(c.motionSync, (v) => onOff(!!v)) },
       { label: 'Angle snapping', ...set(c.angleSnapping, (v) => onOff(!!v)) },
       { label: 'Ripple control', ...set(c.ripple, (v) => onOff(!!v)) },

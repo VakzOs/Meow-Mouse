@@ -166,7 +166,7 @@ export function decodeConfig(flash: Uint8Array, keysCount = 5, atkSensor?: strin
   return {
     reportRate: decodeReportRate(flash[Addr.ReportRate]),
     nordicDpi: nordic,
-    nordicButtons: nordic ? NORDIC_BUTTONS.map((b) => decodeNordicButton(flash, b.slot)) : undefined,
+    nordicButtons: nordic || atkSensor !== undefined ? NORDIC_BUTTONS.map((b) => decodeNordicButton(flash, b.slot, atkSensor !== undefined)) : undefined,
     nordicMacros: nordic ? NORDIC_BUTTONS.map((b) => (decodeNordicButton(flash, b.slot).kind === 'macro' ? decodeNordicMacro(flash, b.slot) : null)) : undefined,
     nordicLed: nordic
       ? { on: readSetting(flash, 0x52), effect: readSetting(flash, 0x4c), brightness: readSetting(flash, 0x4e), speed: readSetting(flash, 0x50) }

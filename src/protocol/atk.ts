@@ -4,7 +4,7 @@
 
 import { ATK_MODELS } from './atkModels'
 import { blockChecksum } from './frame'
-import { NordicAddr, nordicWrites, type FlashWrite, type NordicPatch } from './nordic'
+import { NORDIC_BUTTONS, NORDIC_BUTTON_BASE, NORDIC_SHORTCUT_BASE, NORDIC_SHORTCUT_SIZE, NordicAddr, nordicButtonWrites, nordicWrites, type FlashWrite, type NordicPatch } from './nordic'
 
 export const ATK_VENDOR_ID = 0x373b
 
@@ -94,12 +94,25 @@ export function encodeAtk3955Stage(dpi: number): number[] {
 }
 
 /** Seuls réglages écrits sur une ATK : mêmes adresses et encodages que la X2 V2 d'après le pilote ATK. */
-const ATK_PATCH_KEYS = ['reportRate', 'stages', 'active', 'debounce', 'motionSync', 'angleSnap', 'ripple']
-const ATK_PAIRS = [NordicAddr.ReportRate, NordicAddr.StageCount, NordicAddr.ActiveStage, NordicAddr.Debounce, NordicAddr.MotionSync, NordicAddr.AngleSnap, NordicAddr.Ripple]
+const ATK_PATCH_KEYS = ['reportRate', 'stages', 'active', 'debounce', 'motionSync', 'angleSnap', 'ripple', 'lod', 'sleepSec', 'buttons']
+/** Veille du capteur : active (181), délai (183) ; 173 = même délai (« closeLedTime » du pilote). */
+const ATK_SLEEP_ON = 181
+const ATK_PAIRS = [NordicAddr.ReportRate, NordicAddr.StageCount, NordicAddr.ActiveStage, NordicAddr.Lod, NordicAddr.Debounce, NordicAddr.MotionSync, NordicAddr.SleepAlt, NordicAddr.AngleSnap, NordicAddr.Ripple, ATK_SLEEP_ON, NordicAddr.Sleep]
+
+/** LOD des capteurs « Ultimate » (PAW3955 Master, PAW3950 Ultra) : valeur 1 à 11 = 0,7 à 1,7 mm (6 = 1,2 mm, vérifié en réel). */
+export const ATK_LOD = { min: 1, max: 11 }
+export const atkLodMm = (v: number) => (6 + v) / 10
+/** Mises en veille proposées par ATK Hub (secondes). */
+export const ATK_SLEEPS = [30, 60, 120, 180, 300, 1200, 1500, 1800]
 
 /** Garde du transport : paires de réglages ci-dessus et table 3955, rien d'autre. */
 export function isAtkWritable(addr: number, len: number): boolean {
-  const ok = (a: number) => ATK_PAIRS.some((p) => a === p || a === p + 1) || (a >= ATK_3955_BASE && a < ATK_3955_BASE + ATK_3955_SIZE * ATK_3955_LIMITS.stages)
+  const within = (a: number, base: number, size: number) => a >= base && a < base + size
+  const ok = (a: number) =>
+    ATK_PAIRS.some((p) => a === p || a === p + 1) ||
+    within(a, ATK_3955_BASE, ATK_3955_SIZE * ATK_3955_LIMITS.stages) ||
+    within(a, NORDIC_BUTTON_BASE, 4 * NORDIC_BUTTONS.length) ||
+    within(a, NORDIC_SHORTCUT_BASE, NORDIC_SHORTCUT_SIZE * NORDIC_BUTTONS.length)
   for (let i = 0; i < len; i++) if (!ok(addr + i)) return false
   return len > 0
 }
@@ -109,9 +122,23 @@ export function atkWrites(p: NordicPatch, cur: { maxRate: number; count: number;
   const other = Object.keys(p).find((k) => !ATK_PATCH_KEYS.includes(k))
   if (other) throw new Error(`Réglage « ${other} » pas encore géré sur cette souris.`)
   if (p.debounce !== undefined && !ATK_DEBOUNCES.includes(p.debounce)) throw new Error(`Debounce : ${ATK_DEBOUNCES.join(', ')} ms.`)
-  const { stages, active, ...rest } = p
+  const { stages, active, lod, sleepSec, buttons, ...rest } = p
   const out = nordicWrites(rest, { maxRate: cur.maxRate, count: cur.count, active: 0 })
   const pair = (addr: number, v: number) => out.push({ addr, bytes: [v, (0x55 - v) & 0xff] })
+  if (lod !== undefined) {
+    if (!Number.isInteger(lod) || lod < ATK_LOD.min || lod > ATK_LOD.max) throw new Error('LOD : de 0,7 à 1,7 mm.')
+    pair(NordicAddr.Lod, lod)
+  }
+  if (sleepSec !== undefined) {
+    if (!ATK_SLEEPS.includes(sleepSec)) throw new Error('Veille : une des durées proposées.')
+    pair(NordicAddr.SleepAlt, sleepSec / 10)
+    pair(ATK_SLEEP_ON, 1)
+    pair(NordicAddr.Sleep, sleepSec / 10)
+  }
+  for (const b of buttons ?? []) {
+    if (b.binding.kind === 'macro' || b.binding.kind === 'raw') throw new Error('Action pas encore gérée sur cette souris.')
+    out.push(...nordicButtonWrites(b.slot, b.binding, true))
+  }
   let count = cur.count
   if (stages !== undefined) {
     if (stages.length < 1 || stages.length > ATK_3955_LIMITS.stages) throw new Error(`De 1 à ${ATK_3955_LIMITS.stages} paliers DPI.`)

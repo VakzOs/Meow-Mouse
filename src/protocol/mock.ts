@@ -146,6 +146,9 @@ export class MockAtkGhost extends MockX2V2 {
     pair(2, 4) // 4 paliers
     pair(4, 2) // palier 3 actif
     pair(169, 8) // antirebond 8 ms
+    pair(10, 6) // LOD 1,2 mm
+    pair(173, 6) // veille 1 min
+    pair(183, 6)
     ;[400, 800, 1600, 3200].forEach((d, i) => this.flash.set(encodeAtk3955Stage(d), 6912 + 6 * i))
   }
 }

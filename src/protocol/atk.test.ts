@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { isNordicModel } from '../model'
-import { ATK_VERIFIED, atkModel, atkOtherChip, atkWritable, atkWrites, decodeAtkStage, encodeAtk3955Stage, isAtkWritable } from './atk'
+import { ATK_VERIFIED, atkLodMm, atkModel, atkOtherChip, atkWritable, atkWrites, decodeAtkStage, encodeAtk3955Stage, isAtkWritable } from './atk'
 import { decode3955Stage, decodeConfig } from './decode'
 import { PulsarMouse } from './device'
-import { MockX2V2 } from './mock'
+import { MockAtkGhost, MockX2V2 } from './mock'
 import { blockChecksum } from './frame'
 
 const stage = (x: number, y: number, flags: number) => {
@@ -75,12 +75,13 @@ describe('souris ATK (protocole Compx)', () => {
       expect(w).toContainEqual({ addr: 4, bytes: [1, 0x54] })
       // Moins de paliers qu'avant : le palier actif est ramené dans la liste.
       expect(atkWrites({ stages: [800] }, { ...cur, active: 3 })).toContainEqual({ addr: 4, bytes: [0, 0x55] })
-      expect(() => atkWrites({ lod: 1 }, cur)).toThrow(/pas encore géré/)
+      expect(() => atkWrites({ led: { on: true } }, cur)).toThrow(/pas encore géré/)
+      expect(() => atkWrites({ stageColors: [] }, cur)).toThrow(/pas encore géré/)
       expect(() => atkWrites({ debounce: 10 }, cur)).toThrow(/Debounce/)
-      expect(() => atkWrites({ buttons: [] }, cur)).toThrow(/pas encore géré/)
       expect(() => atkWrites({ stages: [800], active: 1 }, cur)).toThrow(/Palier actif/)
       expect(isAtkWritable(0x0c, 4)).toBe(false) // paliers « classiques » (X2 V2)
-      expect(isAtkWritable(0x60, 4)).toBe(false) // boutons
+      expect(isAtkWritable(0x60 + 24, 4)).toBe(false) // au-delà des 6 boutons
+      expect(isAtkWritable(0x2c, 4)).toBe(false) // couleurs des paliers
       expect(isAtkWritable(6912 + 48, 1)).toBe(false)
     })
 
@@ -90,12 +91,45 @@ describe('souris ATK (protocole Compx)', () => {
       await m.open()
       await expect(m.writeFlash(6912, encodeAtk3955Stage(800))).rejects.toThrow(/lecture seule/)
       m.allowAtkWrites = true
-      await expect(m.writeFlash(0x60, [1, 1, 0, 0x53])).rejects.toThrow(/refusée/)
+      await expect(m.writeFlash(0x2c, [1, 1, 0, 0x53])).rejects.toThrow(/refusée/)
       for (const w of atkWrites({ stages: [800, 40000], active: 1 }, cur)) await m.writeFlash(w.addr, w.bytes)
       const c = decodeConfig(await m.readConfigImage(), 5, 'PAW3955MASTER')
       expect(c.nordicDpi).toBe(false)
       expect(c.dpis.slice(0, 2).map((d) => d.x)).toEqual([800, 40000])
       expect(c.currentDpi.value).toBe(1)
+    })
+
+    it('LOD, veille et boutons : encodages du pilote ATK', () => {
+      // LOD 1,2 mm = 6 (lu sur la vraie souris) ; veille 1 min = 6 aux deux adresses, capteur en veille actif.
+      expect(atkLodMm(6)).toBe(1.2)
+      expect(atkWrites({ lod: 6 }, cur)).toEqual([{ addr: 10, bytes: [6, 0x4f] }])
+      expect(() => atkWrites({ lod: 12 }, cur)).toThrow(/LOD/)
+      expect(atkWrites({ sleepSec: 60 }, cur)).toEqual([
+        { addr: 173, bytes: [6, 0x4f] },
+        { addr: 181, bytes: [1, 0x54] },
+        { addr: 183, bytes: [6, 0x4f] },
+      ])
+      expect(() => atkWrites({ sleepSec: 600 }, cur)).toThrow(/Veille/)
+      // Raccourci Ctrl + C : enregistrement à 0x100 + 32 × bouton, emplacement 05 00 00 (sans adresse).
+      const w = atkWrites({ buttons: [{ slot: 3, binding: { kind: 'key', mods: 0x01, key: 0x06 } }] }, cur)
+      expect(w.map((x) => x.addr)).toEqual([0x160, 0x6c])
+      expect(w[1].bytes).toEqual([0x05, 0, 0, 0x50])
+      expect(w.every((x) => isAtkWritable(x.addr, x.bytes.length))).toBe(true)
+      expect(atkWrites({ buttons: [{ slot: 4, binding: { kind: 'mouse', mask: 0x10 } }] }, cur)).toEqual([{ addr: 0x70, bytes: [1, 0x10, 0, 0x44] }])
+      expect(() => atkWrites({ buttons: [{ slot: 3, binding: { kind: 'macro', repeat: 1 } }] }, cur)).toThrow(/pas encore gérée/)
+    })
+
+    it('relit un raccourci écrit, avec ou sans adresse dans l’emplacement', async () => {
+      const mock = new MockAtkGhost()
+      const m = new PulsarMouse(mock)
+      await m.open()
+      m.allowAtkWrites = true
+      for (const w of atkWrites({ buttons: [{ slot: 3, binding: { kind: 'key', mods: 0x01, key: 0x06 } }], lod: 3, sleepSec: 300 }, cur)) await m.writeFlash(w.addr, w.bytes)
+      const c = decodeConfig(await m.readConfigImage(), 5, 'PAW3955MASTER')
+      expect(c.nordicButtons?.[3]).toEqual({ kind: 'key', mods: 0x01, key: 0x06 })
+      expect(c.nordicButtons?.[0]).toEqual({ kind: 'mouse', mask: 0x01 })
+      expect(c.lod.value).toBe(3)
+      expect(c.sleepTime.value).toBe(30)
     })
   })
 })
