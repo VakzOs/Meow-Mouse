@@ -1,6 +1,6 @@
 // Souris ATK (vendor ID 0x373B) sur le protocole Compx, le même que Bibimbap.
 // Reconstitué en lisant le pilote web ATK Hub, voir docs/PROTOCOLE-ATK.md.
-// Lecture seule : rien ici n'est encore vérifié sur une vraie souris.
+// Vérifié en réel sur la Ghost Ultimate + d'Eric (CID 1, MID 49) ; les autres modèles restent en lecture seule.
 
 import { ATK_MODELS } from './atkModels'
 import { blockChecksum } from './frame'
@@ -59,11 +59,18 @@ export function atkOtherChip(device: { vendorId: number; collections: readonly {
 // ── Écriture (verrouillée) ─────────────────────────────────────────────────
 // Prête pour les ATK à capteur PAW3955 Master (Ghost Ultimate +, Ghost EXTREME +…),
 // dont les paliers sont dans la table à 6912, comme la F01. Encodages repris du
-// pilote ATK Hub. Aucun modèle n'est ouvert tant qu'une lecture réelle n'a pas été
-// comparée à ATK Hub : ajouter alors son « CID,MID » ci-dessous.
+// pilote ATK Hub. Un modèle n'est ouvert qu'après comparaison d'une lecture réelle
+// avec ATK Hub : ajouter alors son « CID,MID » ci-dessous.
 
-/** Modèles ATK dont l'écriture a été vérifiée sur une vraie souris. Vide = tout est verrouillé. */
-export const ATK_VERIFIED: ReadonlySet<string> = new Set<string>()
+/** Modèles ATK dont la lecture a été vérifiée sur une vraie souris : eux seuls sont modifiables. */
+export const ATK_VERIFIED: ReadonlySet<string> = new Set<string>([
+  // Ghost Ultimate + d'Eric, 2026-12-01 : DPI, palier actif, polling, antirebond, Motion Sync,
+  // ligne droite, ripple et veille identiques à ATK Hub (firmware souris v5.20, dongle v5.01).
+  '1,49',
+])
+
+/** Antirebonds proposés par ATK Hub (ms) : les seuls qu'on écrit. */
+export const ATK_DEBOUNCES = [0, 1, 2, 4, 8, 15, 20]
 
 // ponytail: pas de 50 comme l'interface de la X2 V2 ; le pilote ATK accepte un pas de 1
 // (pair au-delà de 40 000). À affiner si le besoin se présente.
@@ -101,6 +108,7 @@ export function isAtkWritable(addr: number, len: number): boolean {
 export function atkWrites(p: NordicPatch, cur: { maxRate: number; count: number; active: number }): FlashWrite[] {
   const other = Object.keys(p).find((k) => !ATK_PATCH_KEYS.includes(k))
   if (other) throw new Error(`Réglage « ${other} » pas encore géré sur cette souris.`)
+  if (p.debounce !== undefined && !ATK_DEBOUNCES.includes(p.debounce)) throw new Error(`Debounce : ${ATK_DEBOUNCES.join(', ')} ms.`)
   const { stages, active, ...rest } = p
   const out = nordicWrites(rest, { maxRate: cur.maxRate, count: cur.count, active: 0 })
   const pair = (addr: number, v: number) => out.push({ addr, bytes: [v, (0x55 - v) & 0xff] })

@@ -10,7 +10,7 @@ import { atkModel, atkOtherChip, atkWritable, atkWrites, type AtkModel } from '.
 import NordicView from './ui/NordicView'
 import { Addr, VENDOR_IDS } from './protocol/constants'
 import { decodeConfig } from './protocol/decode'
-import { MockX2V2 } from './protocol/mock'
+import { MockAtkGhost, MockX2V2 } from './protocol/mock'
 import { PulsarMouse, hasConfigChannel, type Battery, type DeviceInfo, type HidLike, type LogDirection } from './protocol/device'
 import { stableLevel, type ShownBattery } from './protocol/nordicBattery'
 import { toHex } from './protocol/frame'
@@ -574,6 +574,7 @@ export default function App() {
   useEffect(() => {
     const demo = new URLSearchParams(location.search).get('demo')
     if (demo === 'x2v2') void readBibimbap(new MockX2V2(), true)
+    if (demo === 'atk') void readBibimbap(new MockAtkGhost(), true)
     // Comme une vraie X2 V2 : le dongle disparaît au changement de polling (test de la reconnexion).
     if (demo === 'x2v2-drop') void readBibimbap(new MockX2V2(true), false)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -8,6 +8,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.35.3',
+    items: [
+      'ATK Ghost Ultimate + : la page Performance devient modifiable (paliers DPI jusqu’à 50 000, palier actif, polling, antirebond, Motion Sync, angle snapping, ripple). Chaque écriture est relue sur la souris. Le reste est encore en lecture seule.',
+      'Souris ATK : le LOD n’est plus affiché avec une valeur fausse, et la ligne « Économie batterie » inexistante est retirée.',
+    ],
+  },
+  {
     version: '0.35.2',
     items: [
       'Souris ATK à capteur PAW3955 Master (Ghost Ultimate +…) : l’écriture des DPI, du polling, du debounce et des réglages du capteur est prête, mais reste verrouillée tant qu’elle n’a pas été vérifiée sur la vraie souris. Rien ne change à l’usage pour l’instant.',
